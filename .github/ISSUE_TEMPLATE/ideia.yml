@@ -1,0 +1,19 @@
+name: Ideia
+description: Sugira algo novo ou uma melhoria.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: O que você quer resolver
+      description: A situação, não a solução. O que você tentou ver ou fazer e não deu?
+    validations:
+      required: true
+  - type: textarea
+    id: proposta
+    attributes:
+      label: Como você imagina
+  - type: textarea
+    id: outros
+    attributes:
+      label: Algum projeto já faz isso?

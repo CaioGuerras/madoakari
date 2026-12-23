@@ -1,0 +1,13 @@
+# tudo que é seu e não vai para o repositório
+/config.json
+/compose.yml
+/rodar.sh
+/da_casa.py
+/dados/
+*.chave
+*.mmdb
+*.pem
+*.db
+*.log
+.venv/
+__pycache__/

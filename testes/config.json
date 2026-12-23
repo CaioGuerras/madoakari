@@ -1,0 +1,26 @@
+{
+  "nome": "Painel de teste",
+  "origem": "https://painel.exemplo.org",
+  "porta": 18097,
+  "dono": "AnaLima",
+  "jellyfin": {
+    "endereco": "http://127.0.0.1:9"
+  },
+  "plex": [],
+  "pasta": "/tmp/painel-de-teste",
+  "stremio": "/tmp/painel-de-teste/stremio.json",
+  "vps": "203.0.113.9",
+  "maquina_dividida": true,
+  "cabecalho": "Servidor da Ana",
+  "infantil": "-kids",
+  "contas_teste": [
+    "conta-teste"
+  ],
+  "aparelhos_teste": [
+    "aparelho-teste"
+  ],
+  "registro": {
+    "historico": "/tmp/painel-de-teste/historico.jsonl",
+    "agora": "/tmp/painel-de-teste/agora.json"
+  }
+}

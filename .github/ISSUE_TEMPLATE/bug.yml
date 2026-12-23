@@ -1,0 +1,38 @@
+name: Algo deu errado
+description: Conte um problema do painel.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado! Antes de enviar, tire da tela e dos registros qualquer nome de pessoa, cidade, endereço, IP, e-mail,
+        token ou chave. Falha de segurança não vem aqui: veja o SECURITY.md. (English is fine.)
+  - type: textarea
+    id: aconteceu
+    attributes:
+      label: O que aconteceu
+      description: O que você fez, o que esperava e o que viu.
+    validations:
+      required: true
+  - type: textarea
+    id: repetir
+    attributes:
+      label: Como repetir
+      description: Os passos. Se der para repetir com `python3 demo.py`, diga.
+  - type: input
+    id: ambiente
+    attributes:
+      label: Ambiente
+      description: Sistema, versão do Python, servidor (Jellyfin ou Plex, com a versão), navegador ou celular.
+      placeholder: Debian 13, Python 3.13, Jellyfin 10.11, Firefox no Android
+  - type: textarea
+    id: conferir
+    attributes:
+      label: O que o `python3 servidor.py --conferir` disse
+      description: Ele não mostra chave nem token. Tire o endereço, se aparecer.
+      render: text
+  - type: textarea
+    id: registro
+    attributes:
+      label: Registro ou erro (sem segredos)
+      render: text

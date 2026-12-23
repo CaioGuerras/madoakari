@@ -1,0 +1,11 @@
+# Copie para compose.yml. A pasta ./dados guarda config.json, a chave do servidor, o banco e os logins.
+services:
+  madoakari:
+    build: .
+    container_name: madoakari
+    restart: unless-stopped
+    user: "1000:1000"          # o dono da pasta ./dados: confira com `id -u` e `id -g`
+    network_mode: host         # o painel continua atendendo só em 127.0.0.1, e alcança o Jellyfin em 127.0.0.1:8096
+    # pid: host                # tire o "#" para a tela Servidor medir o Jellyfin desta máquina
+    volumes:
+      - ./dados:/dados

@@ -1,0 +1,12 @@
+.git
+.github
+.venv
+**/__pycache__
+config.json
+compose.yml
+rodar.sh
+da_casa.py
+dados
+docs
+testes
+*.chave

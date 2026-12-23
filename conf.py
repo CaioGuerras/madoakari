@@ -1,0 +1,64 @@
+"""Configuração num lugar só (config.json). O nome do projeto mora ali: telas, título, app instalado e passkey leem daqui.
+
+Chave e token nunca ficam no config.json: ele aponta para um arquivo que só o dono consegue ler (0600).
+O `da_casa.py`, se existir, é a emenda de quem já tem ferramentas próprias: chave_jellyfin() e telegram(texto)."""
+import importlib
+import json
+import os
+import sys
+from urllib.parse import urlsplit
+
+AQUI = os.path.dirname(os.path.realpath(__file__))
+try:
+    with open(os.environ.get("PAINEL_CONFIG") or f"{AQUI}/config.json") as _f:
+        _d = json.load(_f)
+except FileNotFoundError:
+    sys.exit("Falta o config.json. Copie o config.exemplo.json, com esse nome, e troque o que for seu.\n"
+             "Para só olhar o painel com dados de mentira: python3 demo.py")
+
+
+def _caminho(v):
+    return os.path.expanduser(v) if v and isinstance(v, str) else None
+
+
+def segredo(caminho):
+    """O que está no arquivo da chave. Recusa arquivo que outra conta da máquina consiga ler."""
+    with open(caminho) as f:
+        if os.fstat(f.fileno()).st_mode & 0o077:
+            raise PermissionError("o arquivo da chave está aberto para outras contas: chmod 600")
+        return f.read().strip()
+
+
+NOME = _d["nome"]                       # único ponto do nome
+ORIGEM = _d["origem"].rstrip("/")       # endereço que o navegador mostra; a passkey fica presa a ele
+PORTA = int(_d["porta"])
+HOST = urlsplit(ORIGEM).hostname
+SEGURO = ORIGEM.startswith("https://")
+PASTA = _caminho(_d.get("pasta") or "~/.local/share/madoakari")      # banco, logins e chave da bancada
+FUSO = _d.get("fuso") or "America/Sao_Paulo"
+DONO = _d.get("dono", "").casefold()     # conta de quem cuida do servidor: fica fora dos avisos por padrão
+
+_j = _d.get("jellyfin")                  # {"endereco", "segredo": arquivo 0600 com a chave de API}; falso = painel só com Plex
+JELLYFIN = bool(_j)
+JELLYFIN_ENDERECO = (_j or {}).get("endereco") or "http://127.0.0.1:8096"
+JELLYFIN_SEGREDO = _caminho((_j or {}).get("segredo"))
+PLEX = _d.get("plex") or []              # [{"nome", "endereco", "segredo": arquivo 0600 com a chave do servidor}]
+SERVIDOR = "Jellyfin" if JELLYFIN else "Plex"            # o programa medido na tela Servidor
+STREMIO = _caminho(_d.get("stremio")) if JELLYFIN else None      # estado de um addon do Stremio que toca pelo Jellyfin
+
+GEO = _caminho(_d.get("cidades"))        # base de cidades em MMDB; sem ela, a cidade fica "não informada"
+VPS = _d.get("vps")                      # IP da máquina que repassa o servidor: não é a cidade de ninguém
+DIVIDIDA = bool(_d.get("maquina_dividida"))              # a máquina também é usada por outros clientes
+CABECALHO = _d.get("cabecalho") or NOME  # título da mensagem que aparece na TV de quem assiste
+CONTAS_TESTE = {x.casefold() for x in _d.get("contas_teste") or []}      # ficam fora das telas
+INFANTIL = (_d.get("infantil") or "").casefold()      # fim do nome da conta infantil que o aplicativo cria ("-kids"): sem janela própria quando apagada
+APARELHOS_TESTE = _d.get("aparelhos_teste") or []
+REGISTRO = _caminho((_d.get("registro") or {}).get("historico"))         # histórico de outro programa (uma sessão por linha, JSON)
+REGISTRO_AGORA = _caminho((_d.get("registro") or {}).get("agora"))
+
+_t = _d.get("telegram") or {}            # {"segredo": arquivo 0600 com o token do bot, "conversa": número, "topico": número ou nada}
+TELEGRAM_SEGREDO, TELEGRAM_CONVERSA, TELEGRAM_TOPICO = _caminho(_t.get("segredo")), _t.get("conversa"), _t.get("topico")
+
+sys.path.insert(0, AQUI)
+DA_CASA = importlib.import_module("da_casa") if os.path.isfile(f"{AQUI}/da_casa.py") else None
+AVISA = bool(TELEGRAM_SEGREDO and TELEGRAM_CONVERSA) or hasattr(DA_CASA, "telegram")
