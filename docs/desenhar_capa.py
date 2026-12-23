@@ -294,7 +294,7 @@ def principal():
         print(nome, (IMAGENS / nome).stat().st_size // 1024, "KB")
     if shutil.which("rsvg-convert"):
         subprocess.run(["rsvg-convert", "-o", str(IMAGENS / "social.png")],
-                       input=capa("en", animada=False, cantos=0).encode(), check=True)
+                       input=capa("pt", animada=False, cantos=0).encode(), check=True)
         print("social.png", (IMAGENS / "social.png").stat().st_size // 1024, "KB")
 
 
