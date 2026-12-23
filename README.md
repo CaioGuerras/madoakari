@@ -124,9 +124,17 @@ A chave fica nesse arquivo, que só você lê. O painel recusa o arquivo se outr
 
 <br>
 
-Guarde o token do **dono** do servidor em `~/.config/madoakari/plex.chave`, do mesmo jeito. O próprio Plex explica
-[como achar o token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/). Depois,
-no `config.json`:
+Guarde o token do **dono** do servidor em `~/.config/madoakari/plex.chave`, do mesmo jeito. Há dois jeitos de achar
+esse token:
+
+- **Na máquina do servidor:** abra o arquivo `Preferences.xml` do Plex e copie o que está entre aspas em
+  `PlexOnlineToken="…"`. No Linux ele costuma ficar em
+  `/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Preferences.xml` e pedir `sudo` para abrir.
+  O campo só existe se o servidor já estiver ligado à sua conta Plex.
+- **Pelo navegador:** o próprio Plex explica
+  [como achar o token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/).
+
+Esse token vale como a senha do servidor: não mostre em foto de tela nem em pedido de ajuda. Depois, no `config.json`:
 
 ```json
 "plex": [

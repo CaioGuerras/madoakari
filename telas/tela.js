@@ -8,12 +8,18 @@ document.getElementById("topo").append(C.menu());
 navigator.serviceWorker?.register("/sw.js").catch(() => {}); // só para o aviso de "sem conexão"
 const alfa = (a, b) => a.localeCompare(b, "pt-BR", { sensitivity: "base" });
 // quem mora no prédio: já assistiu e ainda tem conta. Em ordem alfabética, para a janela não mudar de lugar
-const moradores = async (mais) => [...new Set([...(await C.api("moradores")).nomes, ...mais])].sort(alfa);
+const moradores = async (mais) => { const [r] = await Promise.all([C.api("moradores"), letra]); return [...new Set([...r.nomes, ...mais])].sort(alfa); };
+/** onde o nome pode quebrar sem partir a palavra: antes de maiúscula no meio, depois de "_" e ".", antes do hífen */
+const quebra = (nome) => nome.replace(/\p{Ll}(?=\p{Lu})|[_.](?=.)/gu, "$&\u200b").replace(/-/g, "\u200b\u2011");
+// largura do maior pedaço do nome, em letras (em): a grade e o tamanho da letra saem dela. Mede com a fonte já carregada, com 3 % de folga (em letra pequena o navegador arredonda para mais)
+const FONTE = "800 100px Manrope", lapis = document.createElement("canvas").getContext("2d");
+const letra = Promise.race([document.fonts.load(FONTE).catch(() => {}), new Promise(r => setTimeout(r, 400))]);
+const largura = (nome) => { lapis.font = `${FONTE}, sans-serif`; return Math.min(7.5, Math.max(...quebra(nome).split(/[\s\u200b]+/).map(p => lapis.measureText(p).width / 97))); };
 /** o prédio; acesos = Map(nome → sessão) */
-const predio = (nomes, acesos) => nomes.length ? h("ul.predio", { "aria-label": "Janelas de cada pessoa" }, nomes.map(nome => {
+const predio = (nomes, acesos) => nomes.length ? h("ul.predio", { style: { "--maior": Math.max(...nomes.map(largura)) }, "aria-label": "Janelas de cada pessoa" }, nomes.map(nome => {
   const s = acesos.get(nome);
-  return h("li", { class: s ? "acesa" : "" }, h("a", { href: C.link("historico", { pessoa: nome }), "aria-label": s ? `${nome}, vendo ${s.obra}` : `${nome}, apagada` },
-    h("span.vidro", null, s && C.arte("capa", s.capa, 160, s.obra)), h("span.nome", null, nome.replace(/-/g, "\u200b\u2011"))));
+  return h("li", { class: s ? "acesa" : "", style: { "--larg": largura(nome) } }, h("a", { href: C.link("historico", { pessoa: nome }), "aria-label": s ? `${nome}, vendo ${s.obra}` : `${nome}, apagada` },
+    h("span.vidro", null, s && C.arte("capa", s.capa, 160, s.obra)), h("span.nome", null, quebra(nome))));
 })) : h("p.nota", null, "Cada pessoa que assistir ganha uma janela aqui. Ela acende quando a pessoa está vendo algo.");
 const pessoas = (q, v = "assistindo") => q ? `${C.plural(q, "pessoa", "pessoas")} ${v}` : `Ninguém ${v}`;
 /** a mesma conta pode estar em várias telas: "3 pessoas em 7 telas" */

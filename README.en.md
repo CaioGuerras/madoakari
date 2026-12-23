@@ -128,9 +128,16 @@ Only you can read that file. The panel refuses it if another account on the mach
 
 <br>
 
-Store the server **owner's** token in `~/.config/madoakari/plex.chave`, the same way. Plex explains
-[how to find the token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/). Then,
-in `config.json`:
+Store the server **owner's** token in `~/.config/madoakari/plex.chave`, the same way. There are two ways to find it:
+
+- **On the server machine:** open Plex's `Preferences.xml` and copy what is between the quotes in
+  `PlexOnlineToken="…"`. On Linux the file is usually at
+  `/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Preferences.xml` and needs `sudo` to open.
+  The field only exists if the server is already linked to your Plex account.
+- **In the browser:** Plex explains
+  [how to find the token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/).
+
+This token works like the server's password: keep it out of screenshots and help requests. Then, in `config.json`:
 
 ```json
 "plex": [

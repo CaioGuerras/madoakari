@@ -44,9 +44,11 @@ p,dd,small,time{color:var(--fraco)}.obra{color:var(--texto);font-weight:700;over
 .cab{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 24px;padding:14px 0 18px}.cab:has(.relogio){flex-wrap:nowrap}
 .relogio{font-size:32px;line-height:1.1;font-weight:300;color:var(--luz)}.passo:first-child{margin-left:-14px}
 .aviso{background:var(--muro);color:var(--texto);padding:10px 14px;margin-top:12px;border-radius:3px;font-variant-ligatures:none} /* sem isto a fonte junta "--" num traço só */
-.predio{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 10px;background:var(--muro);padding:16px 14px 14px;border-bottom:6px solid var(--linha)}
+.predio{--n:5;--vao:10px;--letra:12.5px;--menor:11.5px;--sobra:0px;display:grid;gap:12px var(--vao);background:var(--muro);padding:16px 14px 14px;border-bottom:6px solid var(--linha)}
+/* até --n janelas por linha; menos quando o maior nome (--maior, medido na tela.js) não couber nem na letra --menor */
+.predio{grid-template-columns:repeat(auto-fill,minmax(max(var(--maior,0)*var(--menor) - var(--sobra),(100% - (var(--n) - 1)*var(--vao))/var(--n) - .1px),1fr))}.predio li{container-type:inline-size}
 .predio a{display:block;text-decoration:none}.predio .vidro{display:block;aspect-ratio:4/5;background:var(--apagada);box-shadow:inset 0 0 0 2px var(--linha)}
-.predio .nome{display:block;font-size:12.5px;line-height:1.2;color:var(--fraco);margin-top:5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.predio .nome{display:block;font-size:var(--letra);line-height:1.2;color:var(--fraco);margin-top:5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .acesa .vidro{background:var(--luz);box-shadow:0 0 0 3px var(--luz),0 0 26px 2px #ffd58a80}.acesa .nome{color:var(--luz);font-weight:800;margin-top:7px}
 .predio .arte{width:100%;height:100%}.arte.sem{background:var(--luz);color:var(--tinta);font-weight:700;font-size:15px;line-height:1.15;padding:6px}.predio .arte.sem{font-size:11px;padding:3px}
 .arte.sem span{overflow-wrap:anywhere}
@@ -79,20 +81,21 @@ h4{font-size:16px;font-weight:800;color:var(--luz);padding:20px 0 6px}h4::first-
 .cidade{margin-top:8px}.torres{height:260px}.torres .col i{width:calc(100% - 3px);max-width:34px;background:repeating-linear-gradient(0deg,transparent 0 5px,var(--ceu) 5px 7px),#bc9d62}.torres .col i.maior{background:repeating-linear-gradient(0deg,transparent 0 5px,var(--ceu) 5px 7px),var(--luz)}
 .torres b{font-weight:800;color:var(--luz);font-size:15px}.col small,.calor small{font-size:13px}.calor{background:var(--muro);padding:12px;gap:4px 3px}.calor i{height:26px}
 .dica{background:var(--texto);color:#17264a;padding:8px 12px;font-size:15px;font-weight:600;border-radius:3px}.tabela{color:var(--fraco)}
-@media (min-width:700px){.predio{grid-template-columns:repeat(7,minmax(0,1fr))}.janelas{grid-template-columns:1fr 1fr}.cartazes{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media (min-width:700px){.predio{--n:7}.janelas{grid-template-columns:1fr 1fr}.cartazes{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media (min-width:1000px){
  body{padding-bottom:0}main{padding:0 32px 48px}#topo{padding:18px 32px 0}.menu{position:static;background:none;padding:0}.menu a{padding:9px 16px;font-size:16px}
  h1,.nomeDia,.relogio{font-size:48px}.rua{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:start}
- .predio{grid-template-columns:repeat(5,minmax(0,1fr));padding:24px 22px 20px;gap:18px 16px}.predio .nome{font-size:14px}.janelas{margin-top:0;gap:32px 36px}
+ .predio{--n:5;--vao:16px;--letra:14px;--menor:12px;padding:24px 22px 20px;row-gap:18px}.janelas{margin-top:0;gap:32px 36px}
  .andares{margin-top:0}.andar{display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px;align-items:center}.vidracas{margin:0}.vidracas i{height:38px}.placa{padding:0}.janela .placa{padding-top:12px}
  .duas{grid-template-columns:1fr 1fr}.duas .cartazes{grid-template-columns:repeat(4,minmax(0,1fr))}.cartazes{grid-template-columns:repeat(10,minmax(0,1fr))}
  .cena{position:sticky;top:20px}
 }
 .predio .nome{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
-@media (max-width:699px){.predio{gap:12px 8px;padding:12px 10px 14px}.predio .nome{font-size:12px;letter-spacing:-.02em}}
+.predio .nome{font-size:clamp(var(--menor),(100cqi + var(--sobra))/var(--larg,1) - .1px,var(--letra))}
+@media (max-width:699px){.predio{--vao:8px;--letra:12px;--menor:11px;--sobra:7px;padding:12px 10px 14px}.predio .nome{letter-spacing:-.02em}}
 @media (min-width:1000px){.andar.cabeca>span{display:block}}
-@media (max-width:699px){.predio .nome{margin-right:-7px}}
-@media (max-width:359px){.predio{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:699px){.predio .nome{margin-right:calc(-1*var(--sobra))}}
+@media (max-width:359px){.predio{--n:4}}
 
 /* menu: no celular as três últimas telas abrem por "Mais"; no computador ficam em linha */
 .menu button{flex:1;border:0;background:none;padding:14px 2px;font-weight:600;font-size:15px;border-radius:3px}.menu button.aqui{background:var(--luz);color:var(--tinta);font-weight:800}
