@@ -7,6 +7,7 @@ A máquina é compartilhada: outros usuários também alcançam o 127.0.0.1. Com
 Para a internet é --socket: arquivo 0600 em pasta 0700, que só este usuário alcança, e nunca junto com --bancada."""
 import argparse
 import datetime as dt
+import errno
 import gzip
 import hashlib
 import hmac
@@ -353,7 +354,13 @@ def criar(porta=conf.PORTA, banco=dados.BANCO, modo_bancada=False, segredo=None,
         raise SystemExit("--socket é o da internet: não aceita a chave de teste")
     if modo_bancada and escuta != "127.0.0.1":
         raise SystemExit("--bancada só atende nesta máquina: tire o --escuta")
-    s = NoSocket(sock, Pedido) if sock else ThreadingHTTPServer((escuta, porta), Pedido)
+    try:
+        s = NoSocket(sock, Pedido) if sock else ThreadingHTTPServer((escuta, porta), Pedido)
+    except OSError as e:
+        if sock or e.errno != errno.EADDRINUSE:
+            raise
+        raise SystemExit(f"A porta {porta} já está em uso: ou o painel já está ligado, ou outro programa usa essa porta.\n"
+                         "Para usar outra, troque “porta” e “origem” no config.json.") from None
     s.daemon_threads = True
     s.banco, s.modo_bancada, s.pulso = banco, modo_bancada, coletor.Pulso()
     s.chave = (segredo or chave()) if modo_bancada else None

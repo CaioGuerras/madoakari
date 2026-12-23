@@ -613,6 +613,8 @@ class Instalacao(Base):
         self.guardar("chave-errada")
         ruins, texto = self.conferir()
         self.assertEqual((ruins, "FALTA Jellyfin: a chave não foi aceita" in texto), (1, True), texto)
+        self.guardar("")
+        self.assertIn("FALTA Jellyfin: o arquivo da chave está vazio", self.conferir()[1])
         self.guardar("chave-boa", 0o644)
         self.assertIn("FALTA Jellyfin: o arquivo da chave está aberto para outras contas: chmod 600", self.conferir()[1])
         os.unlink(self.arq)
@@ -674,6 +676,38 @@ class Instalacao(Base):
         self.assertEqual(r.returncode, 1)
         self.assertIn("config.exemplo.json", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
+
+    def _conf(self, texto):
+        with open(f"{self.t.name}/config.json", "w") as f:
+            f.write(texto)
+        r = subprocess.run([sys.executable, "-B", os.path.join(servidor.AQUI, "conf.py")], capture_output=True, text=True,
+                           env={**os.environ, "PAINEL_CONFIG": f"{self.t.name}/config.json"})
+        self.assertNotIn("Traceback", r.stderr)
+        return r.returncode, r.stderr
+
+    def test_config_com_erro_de_escrita_diz_a_linha(self):
+        cod, erro = self._conf('{\n  "nome": "Painel"\n  "porta": 1\n}')
+        self.assertEqual(cod, 1)
+        self.assertIn("perto da linha 3", erro)
+
+    def test_config_incompleto_diz_o_que_falta(self):
+        bom = {"nome": "Painel", "origem": "http://127.0.0.1:18097", "porta": 18097, "jellyfin": False,
+               "plex": [{"nome": "Plex", "endereco": "http://127.0.0.1:32400", "segredo": "/x"}]}
+        self.assertEqual(self._conf(json.dumps(bom))[0], 0)
+        for muda, parte in (({"nome": None}, "nome"), ({"origem": "painel.exemplo"}, "origem"), ({"porta": "abc"}, "porta"),
+                            ({"plex": [{"nome": "Plex", "segredo": "/x"}]}, "endereco"), ({"plex": {"nome": "Plex"}}, "plex")):
+            cod, erro = self._conf(json.dumps({k: v for k, v in {**bom, **muda}.items() if v is not None}))
+            self.assertEqual(cod, 1, muda)
+            self.assertIn(parte, erro)
+            self.assertIn("config.exemplo.json", erro)
+        self.assertEqual(self._conf("[]")[0], 1)
+
+    def test_porta_ocupada_orienta_em_vez_de_estourar(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0)); s.listen()
+            with self.assertRaises(SystemExit) as e:
+                servidor.criar(s.getsockname()[1], self.db)
+        self.assertIn("já está em uso", str(e.exception))
 
     def test_chave_de_teste_nunca_atende_de_fora(self):
         for k in ({"sock": f"{self.t.name}/s"}, {"escuta": "0.0.0.0"}):
@@ -1298,6 +1332,8 @@ class PlexLeitura(ComPlex):
     def test_com_mais_de_um_o_nome_do_servidor_aparece(self):
         dois = plex.abrir([{"nome": "Casa", "endereco": "http://127.0.0.1:1", "segredo": "/x"}, {"nome": "Plex da Ana", "endereco": "https://ana.exemplo", "segredo": "/y"}])
         self.assertEqual([(p.fonte, p.servico, p.casa) for p in dois.values()], [("px:1:", "Plex Casa", ("127.0.0.1", 1)), ("px:2:", "Plex da Ana", ("ana.exemplo", 443))])
+        um = plex.abrir([{"nome": "Plex", "endereco": "http://127.0.0.1:1", "segredo": "/x"}])[1]
+        self.assertEqual((um.servico, um.rotulo), ("Plex", "Plex"), "o --conferir não escreve “Plex Plex”")
         with self.assertRaises(ValueError):
             plex.abrir([{"endereco": "arquivo", "segredo": "/x"}])
 
@@ -1359,6 +1395,17 @@ class PlexNoPainel(ComPlex):
         self.p.atualizar()
         self.assertTrue(self.p.recente())
         self.assertIsNone(self.p.calado())
+
+    def test_a_tela_separa_chave_ruim_de_servidor_fora_do_ar(self):
+        def volta(quebra=None):
+            self.px.quebra, parar = quebra, threading.Event()
+            self.p.vigiar(parar, lambda: 0, lambda *_: parar.set()) if quebra else self.p.atualizar()
+            return self.p.calado(time.time() + 60).get("chave")
+        self.assertEqual([volta(401), volta(500), volta(403)], [True, None, True])
+        os.chmod(self.segredo, 0o644)
+        parar = threading.Event()
+        self.p.vigiar(parar, lambda: 0, lambda *_: parar.set())
+        self.assertTrue(self.p.calado(time.time() + 60)["chave"], "arquivo aberto para outras contas também é problema de chave")
 
     def test_laco_inteiro_com_o_plex_caindo_e_voltando(self):
         self.ler(falso.sessao(quem="Olga"))

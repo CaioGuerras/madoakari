@@ -10,11 +10,11 @@ const alfa = (a, b) => a.localeCompare(b, "pt-BR", { sensitivity: "base" });
 // quem mora no prédio: já assistiu e ainda tem conta. Em ordem alfabética, para a janela não mudar de lugar
 const moradores = async (mais) => [...new Set([...(await C.api("moradores")).nomes, ...mais])].sort(alfa);
 /** o prédio; acesos = Map(nome → sessão) */
-const predio = (nomes, acesos) => h("ul.predio", { "aria-label": "Janelas de cada pessoa" }, nomes.map(nome => {
+const predio = (nomes, acesos) => nomes.length ? h("ul.predio", { "aria-label": "Janelas de cada pessoa" }, nomes.map(nome => {
   const s = acesos.get(nome);
   return h("li", { class: s ? "acesa" : "" }, h("a", { href: C.link("historico", { pessoa: nome }), "aria-label": s ? `${nome}, vendo ${s.obra}` : `${nome}, apagada` },
     h("span.vidro", null, s && C.arte("capa", s.capa, 160, s.obra)), h("span.nome", null, nome.replace(/-/g, "\u200b\u2011"))));
-}));
+})) : h("p.nota", null, "Cada pessoa que assistir ganha uma janela aqui. Ela acende quando a pessoa está vendo algo.");
 const pessoas = (q, v = "assistindo") => q ? `${C.plural(q, "pessoa", "pessoas")} ${v}` : `Ninguém ${v}`;
 /** a mesma conta pode estar em várias telas: "3 pessoas em 7 telas" */
 const quantos = (gente, telas) => pessoas(gente, telas > gente ? `em ${telas} telas` : "assistindo");

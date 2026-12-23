@@ -120,6 +120,8 @@ class Plex:
         self.casa, self.seguro, self.raiz = (u.hostname, u.port or (443 if u.scheme == "https" else 32400)), u.scheme == "https", u.path.rstrip("/")
         self.segredo, self.servico = os.path.expanduser(segredo), "Plex"
         self.leitura, self.nasceu, self.fichas, self.passe, self.nomes = (0, {}), time.time(), {}, (0, False), (0, {})
+        self.rotulo = nome if "plex" in nome.casefold() else f"Plex {nome}"
+        self.chave_ruim = False      # a última leitura falhou por causa da chave, não por queda
 
     def pedir(self, metodo, caminho, prazo=10):
         """(tipo, corpo). Não segue desvio: a chave só vai ao endereço da configuração."""
@@ -304,7 +306,7 @@ class Plex:
     def calado(self, agora=None):
         """Desde quando não responde, para a tela. None = está bem, ou o painel acabou de ligar."""
         desde = max(self.leitura[0], self.nasceu)
-        return {"nome": self.nome, "desde": int(desde)} if (agora or time.time()) - desde > VALE else None
+        return {"nome": self.nome, "desde": int(desde), **({"chave": True} if self.chave_ruim else {})} if (agora or time.time()) - desde > VALE else None
 
     def vigiar(self, parar, ritmo, erro):
         ultimo = None
@@ -312,10 +314,11 @@ class Plex:
             t = time.time()
             try:
                 self.atualizar()
-                ultimo = None
+                ultimo, self.chave_ruim = None, False
             except Exception as e:  # noqa: BLE001 — servidor fora do ar: a tela avisa e a próxima volta tenta de novo
                 if type(e) is not ultimo:      # um registro por tipo de falha, não um a cada 10 s
                     erro(f"plex {self.n}", e)
+                self.chave_ruim = isinstance(e, (conf.SemChave, FileNotFoundError, PermissionError)) or isinstance(e, Recusou) and e.codigo in (401, 403)
                 ultimo = type(e)
             while not parar.wait(1) and time.time() - t < ritmo():
                 pass
@@ -328,7 +331,7 @@ class Plex:
 def abrir(lista_):
     r = {n: Plex(n, x.get("nome") or f"Plex {n}", x["endereco"], x["segredo"]) for n, x in enumerate(lista_, 1)}
     for p in r.values():
-        p.servico = "Plex" if len(r) == 1 else p.nome if "plex" in p.nome.casefold() else f"Plex {p.nome}"
+        p.servico = "Plex" if len(r) == 1 else p.rotulo
     return r
 
 

@@ -122,7 +122,7 @@ function chao(cidades, mais, escolher, aoSair) {
 export async function mapa(q, aoSair) {
   const [d, mais] = await Promise.all([C.api("mapa", { dias: q.dias || 30 }), import("./contorno.js?v={{V}}")]);
   const cidades = d.cidades.map((c) => ({ ...c, x: c.lon * 100, y: altura(c.lat) })), conhecidas = new Set([...d.cidades, ...d.fora].map((c) => c.local));
-  const cab = h("div.cab", null, h("h1", null, "Mapa"), C.periodos(q, "mapa", "Tudo"));
+  const cab = h("div.cab", null, h("h1", null, "Mapa"), C.periodos(q, "mapa"));
   const conta = d.remontado ? "Retrato remontado do histórico: a cidade de cada um é estimada." : d.desde ? `Contando desde ${C.diaCurto(d.desde)}, às ${C.hora(d.desde)}. Antes disso a cidade não era guardada.` : "";
   const nota = h("p.nota", null, `${conta} A cidade vem do endereço de internet e pode errar com 4G ou VPN. `, d.credito && h("a", { href: d.credito.endereco, target: "_blank", rel: "noreferrer" }, d.credito.texto));
   const fora = d.fora.length > 0 && h("section", null, h("h3", null, "Fora do mapa"), d.fora.map((c) => h("div.item", null, h("div", null, h("p.obra", null, c.nome[0].toUpperCase() + c.nome.slice(1)), h("p", null, C.lista([...c.gente.slice(0, 4).map((g) => g.quem), ...(c.gente.length > 4 ? [`mais ${c.gente.length - 4}`] : [])]))), h("div.val", null, c.min ? C.dur(c.min) : "só abriu"))));

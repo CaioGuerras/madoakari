@@ -15,8 +15,10 @@ def _erro(e):
     """O motivo sem endereço, caminho nem chave dentro."""
     if isinstance(e, FileNotFoundError):
         return "o arquivo da chave não existe"
+    if isinstance(e, conf.SemChave):
+        return str(e)
     if isinstance(e, PermissionError):
-        return str(e) if "chmod" in str(e) else "sem permissão para ler o arquivo da chave"
+        return "sem permissão para ler o arquivo da chave"
     if isinstance(e, plex.Recusou):
         return "a chave não foi aceita" if e.codigo in (401, 403) else f"respondeu {e.codigo}"
     if isinstance(e, (OSError, http.client.HTTPException)):
@@ -78,7 +80,7 @@ def itens():
     r = [("Endereço", endereco), ("Pasta dos dados", pasta), ("Fuso", lambda: (True, ZoneInfo(conf.FUSO).key))]
     if conf.JELLYFIN:
         r.append(("Jellyfin", jellyfin))
-    r += [(f"Plex {p.nome}", lambda p=p: do_plex(p)) for p in plex.SERVIDORES.values()]
+    r += [(p.rotulo, lambda p=p: do_plex(p)) for p in plex.SERVIDORES.values()]
     if not conf.JELLYFIN and not plex.SERVIDORES:
         r.append(("Servidor", lambda: (False, "nenhum: preencha “jellyfin” ou “plex” no config.json")))
     return r + [("Cidades", cidades), ("Telegram", telegram)]

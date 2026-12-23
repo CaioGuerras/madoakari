@@ -259,10 +259,11 @@ export function menu() {
 export function leitura(d) {
   if (!d) return "Sem resposta do servidor. Tentando de novo.";
   if (d.remontado) return `Retrato real de ${diaCurto(d.agora)}, às ${hora(d.agora)}. Progresso e cidade são estimados.`;
-  if (d.atraso == null) return "O coletor ainda não fez a primeira leitura.";
+  if (d.atraso == null) return "Esperando a primeira leitura do servidor. Se passar de um minuto, rode servidor.py --conferir para ver o motivo.";
   if (!d.vivo) return `Última leitura há ${dur(d.atraso / 60)}. A lista pode estar velha.`;
-  if (d.cegas?.length) return `Sem resposta de ${d.cegas.map((s) => `${s.nome} há ${dur(Math.max(1, (d.agora - s.desde) / 60))}`).join(" e ")}. Quem estava lá pode ter saído.`;
-  return "";
+  const ruins = (d.cegas || []).filter((s) => s.chave), mudos = (d.cegas || []).filter((s) => !s.chave);
+  return [ruins.length && `A chave de ${ruins.map((s) => s.nome).join(" e ")} não funcionou. Rode servidor.py --conferir para ver o motivo.`,
+    mudos.length && `Sem resposta de ${mudos.map((s) => `${s.nome} há ${dur(Math.max(1, (d.agora - s.desde) / 60))}`).join(" e ")}. Quem estava lá pode ter saído.`].filter(Boolean).join(" ");
 }
 
 const ORDEM = [...TELAS, ...MAIS].map(([t]) => t);
@@ -361,8 +362,8 @@ export function dias(data, agora) {
     data < hoje ? h("a.passo", { href: link("hoje", { data: desloca(data, 1) }), "aria-label": "Dia seguinte" }, "›")
       : h("span.passo.fim", { "aria-hidden": "true" }, "›"));
 }
-export const periodos = (q, rota = "numeros", tudo = "Desde outubro") => h("div.periodos", { role: "group", "aria-label": "Período" },
-  [["7", "7 dias"], ["30", "30 dias"], ["0", tudo]].map(([v, t]) =>
+export const periodos = (q, rota = "numeros") => h("div.periodos", { role: "group", "aria-label": "Período" },
+  [["7", "7 dias"], ["30", "30 dias"], ["0", "Tudo"]].map(([v, t]) =>
     h("a", { href: link(rota, { ...q, dias: v }), "aria-current": (q.dias || "30") === v ? "true" : null }, t)));
 
 /** sessões agrupadas por dia, a mais nova primeiro: [[dia, grupos]] */

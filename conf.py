@@ -15,6 +15,38 @@ try:
 except FileNotFoundError:
     sys.exit("Falta o config.json. Copie o config.exemplo.json, com esse nome, e troque o que for seu.\n"
              "Para só olhar o painel com dados de mentira: python3 demo.py")
+except json.JSONDecodeError as _e:
+    sys.exit(f"O config.json tem um erro de escrita perto da linha {_e.lineno}. Confira ali, e na linha de cima, se falta ou sobra vírgula, aspas ou chave.")
+
+
+def _falta(d):
+    """O que não pode faltar no config.json, em palavras; vazio = está tudo lá."""
+    if not isinstance(d, dict):
+        return ["o config.json precisa começar com { e terminar com }"]
+    r = [f"falta “{k}”" for k in ("nome", "origem", "porta") if not d.get(k)]
+    if d.get("porta") and not str(d["porta"]).isdecimal():
+        r.append("“porta” precisa ser um número")
+    if d.get("origem") and not urlsplit(str(d["origem"])).hostname:
+        r.append("“origem” precisa do endereço inteiro, começando com http:// ou https://")
+    jf = d.get("jellyfin")
+    if jf and not isinstance(jf, dict):
+        r.append("“jellyfin” é { … } com endereço e segredo, ou false")
+    plex = d.get("plex") or []
+    if not isinstance(plex, list) or not all(isinstance(x, dict) for x in plex):
+        return [*r, "“plex” é uma lista: [ { … } ], mesmo com um servidor só"]
+    for n, x in enumerate(plex, 1):
+        r += [f"falta “{k}” no Plex {n}" for k in ("endereco", "segredo") if not x.get(k)]
+        if x.get("endereco") and not str(x["endereco"]).startswith(("http://", "https://")):
+            r.append(f"o “endereco” do Plex {n} precisa começar com http:// ou https://")
+    return r
+
+
+if _erros := _falta(_d):
+    sys.exit("O config.json precisa de um acerto: " + "; ".join(_erros) + ".\nO config.exemplo.json mostra como fica.")
+
+
+class SemChave(PermissionError):
+    """O arquivo da chave existe, mas não serve. O texto pode ir para a tela: não leva caminho nem chave."""
 
 
 def _caminho(v):
@@ -25,8 +57,11 @@ def segredo(caminho):
     """O que está no arquivo da chave. Recusa arquivo que outra conta da máquina consiga ler."""
     with open(caminho) as f:
         if os.fstat(f.fileno()).st_mode & 0o077:
-            raise PermissionError("o arquivo da chave está aberto para outras contas: chmod 600")
-        return f.read().strip()
+            raise SemChave("o arquivo da chave está aberto para outras contas: chmod 600")
+        chave = f.read().strip()
+    if not chave:
+        raise SemChave("o arquivo da chave está vazio")
+    return chave
 
 
 NOME = _d["nome"]                       # único ponto do nome
