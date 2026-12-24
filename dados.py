@@ -133,6 +133,18 @@ def saindo(c, de, ate, servicos=None):
     return r
 
 
+def correndo(c, agora=None, servicos=None):
+    """Quem está assistindo, no formato de `sessoes`, até a última leitura. Leitura velha não vale como "agora"."""
+    grafia, r = nomes(c), []
+    for l in c.execute("select * from agora where saiu is null order by inicio"):
+        d = json.loads(l["dados"])
+        linha = registro(dict(d, minutos=round((l["visto"] - l["inicio"]) / 60)), l["inicio"], l["visto"], "coletor", None, d["cidade"])
+        s = dict(zip(CAMPOS.split(","), linha), id=None, vivo=(agora or time.time()) - l["visto"] <= 300)
+        if not s["teste"] and (not servicos or s["servico"] in servicos):
+            r.append(dict(s, usuario=grafia.get(s["pessoa"], s["usuario"])))
+    return r
+
+
 def importar(c, caminho=JSONL):
     """Lê só o que é novo no JSONL. Devolve (novas, ruins). Linha pela metade espera a próxima vez."""
     if not caminho:
@@ -226,7 +238,7 @@ def publico(s, capas):
     o = capas.get(s["obra"], {})
     return {"id": s["id"], "quem": s["usuario"], "obra": s["obra"], "ep": s["episodio"], "nomeEp": s["nome_ep"],
             "inicio": s["inicio"], "fim": s["fim"], "min": s["minutos"], "app": s["app"], "aparelho": s["aparelho"],
-            "modo": s["modo"], "servico": s["servico"], "capa": o.get("item") if o.get("capa") else None,
+            "modo": s["modo"], "servico": s["servico"], "vivo": s.get("vivo", False), "capa": o.get("item") if o.get("capa") else None,
             "fundo": o.get("item") if o.get("fundo") else None}
 
 
@@ -244,11 +256,15 @@ def dia(c, data, servicos=None):
             "minutos": round(minutos), "pessoas": len({x["pessoa"] for x in s}), "pico": maximo, "picoEm": quando}
 
 
-def historico(c, pessoa=None, obra=None, antes=None, limite=60, antes_id=0, servicos=None):
-    """`antes` e `antes_id` são o fim e o id da última linha mostrada: o cron grava várias sessões com o mesmo fim."""
+def historico(c, pessoa=None, obra=None, antes=None, limite=60, antes_id=0, servicos=None, agora=None):
+    """`antes` e `antes_id` são o fim e o id da última linha mostrada: o cron grava várias sessões com o mesmo fim.
+    A primeira página começa por quem está assistindo e por quem acabou de parar, que ainda não estão em `sessoes`."""
     k, todas = capas(c), buscar(c, pessoa=pessoa, obra=obra, servicos=servicos)
     lista = [s for s in reversed(sorted(todas, key=lambda x: (x["fim"], x["id"]))) if not antes or (s["fim"], s["id"]) < (antes, antes_id)]
-    return {"sessoes": [publico(s, k) for s in lista[:limite]], "temMais": len(lista) > limite,
+    abertas = [] if antes else [s for s in correndo(c, agora, servicos) + saindo(c, 0, 1 << 40, servicos)
+                                if (not pessoa or s["pessoa"] == pessoa.casefold()) and (not obra or s["obra"] == obra)]
+    todas += abertas
+    return {"sessoes": [publico(s, k) for s in abertas + lista[:limite]], "temMais": len(lista) > limite,
             "total": len(todas), "minutos": sum(s["minutos"] for s in todas), "desde": todas[0]["inicio"] if todas else None,
             "pessoas": resumo(todas, "usuario"), "obras": resumo(todas, "obra", k)}
 

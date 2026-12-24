@@ -102,6 +102,30 @@ class Importacao(Base):
             fim, ident = d["sessoes"][-1]["fim"], d["sessoes"][-1]["id"]
         self.assertEqual(sorted(vistos), list("ABCDE"))
 
+    def test_historico_mostra_quem_assiste_e_quem_acabou_de_parar(self):
+        self.escrever(*(linha("2026-12-22T14:00:00-03:00", 10, usuario=u) for u in "ABC"))
+        dados.importar(self.c, self.js)
+        with self.c:
+            dados.gravar_meta(self.c, "corte", 1)
+        t = 1_800_000_000
+        le = lambda x, *gente: coletor.aplicar(self.c, {f"st:{u}": dict(S, usuario=u, titulo=f"Filme {u} (2026)", pausado=False) for u in gente}, lambda ip: None, t + x)  # noqa: E731
+        ver = lambda x, **k: [(s["quem"], s["min"], s["vivo"]) for s in dados.historico(self.c, agora=t + x, **k)["sessoes"]]  # noqa: E731
+        antigas = [(u, 10, False) for u in "CBA"]
+        for x in range(0, 1201, 60):
+            le(x, "Ana", *["Bia"][:x >= 600])
+        self.assertEqual(ver(1200), [("Ana", 20, True), ("Bia", 10, True)] + antigas)
+        self.assertEqual(ver(9000)[0], ("Ana", 20, False))      # leitura parada não finge que ela ainda assiste
+        le(1260, "Ana")      # a Bia parou: já saiu do Agora e ainda não entrou em `sessoes`
+        self.assertEqual(ver(1260), [("Ana", 21, True), ("Bia", 10, False)] + antigas)
+        self.assertEqual((ver(1260, pessoa="bia"), ver(1260, obra="Filme Ana (2026)")), ([("Bia", 10, False)], [("Ana", 21, True)]))
+        d = dados.historico(self.c, limite=2, agora=t + 1260)
+        self.assertEqual((d["total"], d["minutos"], d["temMais"], d["pessoas"][0]["nome"]), (5, 61, True, "Ana"))
+        self.assertEqual(ver(1260, antes=d["sessoes"][-1]["fim"], antes_id=d["sessoes"][-1]["id"]), antigas[2:])      # sem repetir quem está assistindo
+        for x in range(1320, 1621, 60):
+            le(x, "Ana")
+        self.assertEqual(self.soma()[0], 4)
+        self.assertEqual(ver(1620), [("Ana", 27, True), ("Bia", 10, False)] + antigas)      # gravada: aparece uma vez só
+
     def test_arquivo_encolheu_para(self):
         self.escrever(linha("2026-12-22T14:00:00-03:00", 10))
         dados.importar(self.c, self.js)

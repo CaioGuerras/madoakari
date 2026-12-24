@@ -163,7 +163,7 @@ async function historico(q) {
   const pinta = (l) => C.porDia(l).map(([, gs]) => [h("h4", null, C.diaLongo(gs[0].inicio)), gs.map(g => h("div.item", null,
     !q.obra && C.arte("capa", g.capa, 80, ""), h("div", null, h("p.obra", null, q.obra ? g.quem : g.obra),
       h("p", null, [!q.pessoa && !q.obra && g.quem, C.oque(g), g.vezes === 1 && g.nomeEp].filter(Boolean).join(", "))),
-    h("div.val", null, C.dur(g.min), h("time", null, C.hora(g.inicio)))))]);
+    h("div.val", null, C.dur(g.min), h("time", null, g.vivo ? "agora" : C.hora(g.inicio)))))]);
   return [h("div.cab", null, h("h1", null, quem || "Histórico"),
       h("p.soma", null, d.total ? `${C.dur(d.minutos)} em ${C.plural(d.total, "sessão", "sessões")}, desde ${C.diaCurto(d.desde)}.` : "Nada no histórico.", quem && h("a.limpa", { href: C.link("historico", { servidor: q.servidor }) }, "Ver todos"))), C.filtro("historico", q, l),
     d.total ? [!q.obra && parede(q.pessoa ? "O que viu" : "Mais vistas", d.obras, "obra", q.servidor, innerWidth < 700 ? 6 : 10),

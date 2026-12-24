@@ -107,7 +107,7 @@ export function aoVivo(chega, caiu) {
   return () => { ouvintes.delete(o); clearTimeout(largar); if (!ouvintes.size) largar = setTimeout(parar, 30000); };
 }
 
-/** o dia, com quem ainda está assistindo (o histórico só recebe a sessão quando ela acaba) */
+/** o dia, com quem ainda está assistindo (a conta do servidor só tem as sessões que já acabaram) */
 export async function pegarDia(data, servidor) {
   const [d, lido] = await Promise.all([api("dia", { data, servidor }), !EM && Date.now() - lida < 15000 ? dado : api("agora")]);
   const a = { ...lido, gente: lido.gente.filter(g => noServidor(g, servidor, lido.servidores)) };
