@@ -9,6 +9,7 @@
     "endereco": "http://127.0.0.1:8096",
     "segredo": "~/.config/madoakari/jellyfin.chave"
   },
+  "emby": [],
   "plex": [],
   "cidades": "",
   "vps": "",

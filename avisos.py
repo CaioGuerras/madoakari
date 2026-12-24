@@ -73,7 +73,7 @@ def hora(t):
 
 def olhar(c, agora, anterior=None, servidores=None, cegos=()):
     """Depois de cada leitura. `anterior` = hora da leitura de antes. Presença, aparelhos e recorde seguem mesmo com o aviso calado:
-    ligar um aviso depois não solta os atrasados. `servidores` = {começo da chave: leitura de antes} de cada Plex que respondeu;
+    ligar um aviso depois não solta os atrasados. `servidores` = {começo da chave: leitura de antes} de cada servidor que respondeu;
     `cegos` = nome dos que não responderam."""
     with c:
         c.execute("begin immediate")

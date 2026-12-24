@@ -11,17 +11,11 @@ if [ -z "$VPS" ]; then exec python3 servidor.py; fi
 # Aberto na internet sem https, a senha viajaria às claras.
 python3 -c 'import conf, sys; sys.exit(not conf.SEGURO)' || { echo "origem precisa começar com https:// no config.json"; exit 1; }
 SOCK="$(python3 -c 'import conf; print(conf.PASTA)')/site.sock"
-SRV="" TUNEL=""
-trap 'kill $SRV $TUNEL 2>/dev/null' EXIT
-vivo() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
-while :; do
-  vivo "$SRV" || { python3 servidor.py --socket "$SOCK" & SRV=$!; }
-  vivo "$TUNEL" || {
-    ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
-      -p "$VPS_PORTA" -R 127.0.0.1:"$PORTA_REMOTA":"$SOCK" "$VPS" & TUNEL=$!
-  }
-  while vivo "$SRV" && vivo "$TUNEL"; do sleep 5; done
-  vivo "$SRV" && QUEM="o túnel" || QUEM="o servidor"
-  echo "$(date '+%F %T') $QUEM caiu; religo em 20 s"
+python3 servidor.py --socket "$SOCK" & SRV=$!
+trap 'kill $SRV 2>/dev/null' EXIT
+while kill -0 $SRV 2>/dev/null; do
+  ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+    -p "$VPS_PORTA" -R 127.0.0.1:"$PORTA_REMOTA":"$SOCK" "$VPS"
+  echo "$(date '+%F %T') o túnel caiu; nova tentativa em 20 s"
   sleep 20
 done

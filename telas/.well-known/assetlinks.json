@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.madoakari.painel",
+      "sha256_cert_fingerprints": [
+        "35:4D:67:B8:12:A3:56:A7:B8:78:96:F8:99:41:6B:A9:32:B0:C0:4D:94:45:F2:16:C4:52:B7:F1:07:5F:D4:56"
+      ]
+    }
+  }
+]

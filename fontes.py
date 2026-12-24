@@ -40,7 +40,9 @@ CODECS = {"h264": "H.264", "hevc": "HEVC", "av1": "AV1", "vp9": "VP9", "mpeg4": 
           "ass": "ASS", "ssa": "SSA", "pgssub": "PGS", "hdmv_pgs_subtitle": "PGS", "webvtt": "WebVTT", "mov_text": "texto MP4",
           "dvdsub": "VobSub", "dvd_subtitle": "VobSub"}
 HDR = {"DOVI": "Dolby Vision", "DOVIWithHDR10": "Dolby Vision + HDR10", "DOVIWithHLG": "Dolby Vision + HLG", "DOVIWithSDR": "Dolby Vision + SDR",
-       "DOVIWithEL": "Dolby Vision", "DOVIWithHDR10Plus": "Dolby Vision + HDR10+", "HDR10Plus": "HDR10+"}
+       "DOVIWithEL": "Dolby Vision", "DOVIWithHDR10Plus": "Dolby Vision + HDR10+", "HDR10Plus": "HDR10+",
+       # os nomes do Emby
+       "Hdr10": "HDR10", "Hdr10Plus": "HDR10+", "HyperLogGamma": "HLG", "DolbyVision": "Dolby Vision", "None": None}
 IDIOMAS = {"por": "português", "pt": "português", "pt-br": "português (Brasil)", "pob": "português (Brasil)", "eng": "inglês", "en": "inglês",
            "jpn": "japonês", "ja": "japonês", "spa": "espanhol", "es": "espanhol", "fre": "francês", "fra": "francês", "ger": "alemão",
            "deu": "alemão", "ita": "italiano", "kor": "coreano", "chi": "chinês", "zho": "chinês", "rus": "russo"}
@@ -88,7 +90,7 @@ def mandar(caminho, corpo=None):
 
 def aceita(s):
     """O que dá para fazer nesta sessão. O campo só fica verdadeiro com o canal do app aberto neste momento."""
-    if not s.get("SupportsMediaControl"):
+    if not s.get("SupportsMediaControl", s.get("SupportsRemoteControl")):      # o segundo nome é o do Emby
         return []
     return (["mensagem"] if "DisplayMessage" in (s.get("SupportedCommands") or []) else []) + ["encerrar"]
 
@@ -127,9 +129,10 @@ def descrever(fonte, faixa_audio=None, faixa_leg=None):
     suposto = faixa_audio is None or faixa_audio < 0
     a = next((s for s in audios if s.get("IsDefault")), audios[0] if audios else None) if suposto else por.get(faixa_audio)
     l = por.get(faixa_leg) if faixa_leg is not None and faixa_leg >= 0 else None
+    cor = v and (v.get("VideoRangeType") or v.get("ExtendedVideoType"))      # Jellyfin | Emby
     r = {"conteiner": (fonte.get("Container") or "").split(",")[0].upper() or None, "tamanho": fonte.get("Size"), "bitrate": fonte.get("Bitrate"),
          "video": v and {"codec": codec(v.get("Codec")), "res": resolucao(v.get("Width"), v.get("Height")), "larg": v.get("Width"),
-                         "alt": v.get("Height"), "hdr": HDR.get(v.get("VideoRangeType"), v.get("VideoRangeType")), "bits": v.get("BitDepth"),
+                         "alt": v.get("Height"), "hdr": HDR.get(cor, cor), "bits": v.get("BitDepth"),
                          "perfil": v.get("Profile"), "fps": round(v["AverageFrameRate"], 2) if v.get("AverageFrameRate") else None,
                          "bitrate": v.get("BitRate")},
          "audio": a and {"codec": codec(a.get("Codec")), "canais": canais(a.get("Channels")), "idioma": idioma(a.get("Language")),
@@ -150,7 +153,7 @@ def conversao(ti, arq):
     texto = {"v": v.get("codec") or "?", "a": a.get("codec") or "?", "c": arq.get("conteiner") or "?", "l": l.get("codec") or "imagem",
              "h": v.get("hdr") or "HDR"}
     fps, orig = ti.get("Framerate"), v.get("fps")
-    acel = ti.get("HardwareAccelerationType")
+    acel = ti.get("HardwareAccelerationType") or (ti.get("VideoEncoder") if ti.get("VideoEncoderIsHardware") else None)      # Jellyfin | Emby
     # o Jellyfin lista por que não tocou direto; a faixa que seguiu sem mudança não é culpa de ninguém
     ilesos = {m for m, direto in (("VideoCodecNotSupported", "IsVideoDirect"), ("AudioCodecNotSupported", "IsAudioDirect")) if ti.get(direto)}
     return {"video": not ti.get("IsVideoDirect"), "audio": not ti.get("IsAudioDirect"),
@@ -183,8 +186,9 @@ def qualidade(arq):
 class Fontes:
     """Guarda os dados de cada arquivo em memória: ler o mesmo item a cada 3 s não custa nada ao Jellyfin."""
 
-    def __init__(self, pedir_=pedir, stremio=STREMIO):
+    def __init__(self, pedir_=pedir, stremio=STREMIO, chave="jf:", marca="", emby=False):
         self.pedir, self.stremio, self._arq, self._conta = pedir_, stremio, {}, None
+        self.comeco, self.marca, self.emby, self.servico = chave, marca and f"{marca}-", emby, "Jellyfin"
 
     def item(self, item):
         """Segunda versão de um filme não aparece na busca por ID: só com uma conta junto (visto em 22/12)."""
@@ -194,7 +198,7 @@ class Fontes:
         if not self._conta:
             us = self.pedir("/Users")
             self._conta = next((u["Id"] for u in us if (u.get("Policy") or {}).get("IsAdministrator")), us[0]["Id"])
-        return self.pedir(f"/Items/{item}?userId={self._conta}")
+        return self.pedir(f"/Users/{self._conta}/Items/{item}" if self.emby else f"/Items/{item}?userId={self._conta}")
 
     def arquivo(self, item, msid=None):
         """(MediaSource tocado, duração em s)."""
@@ -226,12 +230,12 @@ class Fontes:
             conv = conversao(s.get("TranscodingInfo"), arq)
             dur, pos = (it.get("RunTimeTicks") or 0) / 1e7 or None, ps.get("PositionTicks")
             pos = None if pos is None else pos / 1e7
-            r[f"jf:{s['Id']}:{it['Id']}"] = {
-                "servico": "Jellyfin", "usuario": s["UserName"], "titulo": titulo(it), "tipo": it.get("Type"),
+            r[f"{self.comeco}{s['Id']}:{it['Id']}"] = {
+                "servico": self.servico, "usuario": s["UserName"], "titulo": titulo(it), "tipo": it.get("Type"),
                 "app": f"{s.get('Client')} · {s.get('DeviceName')}", "versao": s.get("ApplicationVersion"),
                 "modo": modo(conv), "pausado": bool(ps.get("IsPaused")), "pos": pos, "dur": dur,
                 "pct": min(100, round(100 * pos / dur)) if dur and pos is not None else None, "pct_aprox": False,
-                "ip": s.get("RemoteEndPoint"), "capa": it.get("SeriesId") or it["Id"], "capa2": it["Id"],
+                "ip": s.get("RemoteEndPoint"), "capa": f"{self.marca}{it.get('SeriesId') or it['Id']}", "capa2": f"{self.marca}{it['Id']}",
                 "qualidade": qualidade(arq), "arquivo": arq, "conversao": conv, "aceita": aceita(s),
                 **dict(zip(("banda", "banda_de"), banda(arq, conv)))}
         return r

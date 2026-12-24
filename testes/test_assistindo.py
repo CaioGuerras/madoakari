@@ -35,6 +35,7 @@ import lugares  # noqa: E402
 import mapa  # noqa: E402
 import plex  # noqa: E402
 import servidor  # noqa: E402
+import vigia  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import plex_falso as falso  # noqa: E402
@@ -668,7 +669,7 @@ class Instalacao(Base):
         self.trocar(conf, JELLYFIN=False)
         ruins, texto = self.conferir()
         self.assertEqual(ruins, 1)
-        self.assertIn("preencha “jellyfin” ou “plex”", texto)
+        self.assertIn("preencha “jellyfin”, “emby” ou “plex”", texto)
 
     def test_telegram_direto_vai_sem_som_e_no_topico(self):
         idas, resposta = [], [200]
@@ -732,7 +733,8 @@ class Instalacao(Base):
                "plex": [{"nome": "Plex", "endereco": "http://127.0.0.1:32400", "segredo": "/x"}]}
         self.assertEqual(self._conf(json.dumps(bom))[0], 0)
         for muda, parte in (({"nome": None}, "nome"), ({"origem": "painel.exemplo"}, "origem"), ({"porta": "abc"}, "porta"),
-                            ({"plex": [{"nome": "Plex", "segredo": "/x"}]}, "endereco"), ({"plex": {"nome": "Plex"}}, "plex")):
+                            ({"plex": [{"nome": "Plex", "segredo": "/x"}]}, "endereco"), ({"plex": {"nome": "Plex"}}, "Plex 1"), ({"plex": "http://x"}, "plex"),
+                            ({"emby": {"endereco": "http://x"}}, "“segredo” no Emby 1"), ({"jellyfin": [{}, {"nome": "Praia"}]}, "“endereco” no Jellyfin 2")):
             cod, erro = self._conf(json.dumps({k: v for k, v in {**bom, **muda}.items() if v is not None}))
             self.assertEqual(cod, 1, muda)
             self.assertIn(parte, erro)
@@ -1073,6 +1075,8 @@ class Servidor(Api):
             self.assertEqual(codigo, 200, p)
             self.assertNotIn(b"Olga", corpo)
         self.assertIn(conf.NOME.encode(), self.pedir("/app.webmanifest")[1])
+        self.assertEqual(json.loads(self.pedir("/app.webmanifest")[1])["madoakari"], 1, "o app do Android reconhece o painel por este campo, com qualquer nome")
+        self.assertEqual(self.pedir("/.well-known/../../config.json")[0], 401)
 
     def test_imagem_pela_metade_e_pedida_de_novo(self):
         """O Jellyfin entrega o arquivo vazio ou cortado enquanto o gera (14 de 20 tamanhos em 22/12)."""
@@ -1355,7 +1359,7 @@ class PlexLeitura(ComPlex):
         self.assertFalse([c for _, c in self.px.pedidos if falso.CHAVE in c])
         for codigo in (302, 401, 500):
             self.px.quebra = codigo
-            with self.assertRaises(plex.Recusou) as e:
+            with self.assertRaises(vigia.Recusou) as e:
                 self.p.sessoes()
             self.assertEqual(e.exception.codigo, codigo, "desvio não é seguido")
             self.assertNotIn(falso.CHAVE, repr(e.exception) + str(e.exception))
@@ -1368,7 +1372,8 @@ class PlexLeitura(ComPlex):
 
     def test_com_mais_de_um_o_nome_do_servidor_aparece(self):
         dois = plex.abrir([{"nome": "Casa", "endereco": "http://127.0.0.1:1", "segredo": "/x"}, {"nome": "Plex da Ana", "endereco": "https://ana.exemplo", "segredo": "/y"}])
-        self.assertEqual([(p.fonte, p.servico, p.casa) for p in dois.values()], [("px:1:", "Plex Casa", ("127.0.0.1", 1)), ("px:2:", "Plex da Ana", ("ana.exemplo", 443))])
+        self.assertEqual([(p.fonte, p.servico, p.casa) for p in dois.values()], [("px:1:", "Plex", ("127.0.0.1", 1)), ("px:2:", "Plex da Ana", ("ana.exemplo", 443))],
+                         "o primeiro guarda o nome de sempre: acrescentar outro não muda o histórico")
         um = plex.abrir([{"nome": "Plex", "endereco": "http://127.0.0.1:1", "segredo": "/x"}])[1]
         self.assertEqual((um.servico, um.rotulo), ("Plex", "Plex"), "o --conferir não escreve “Plex Plex”")
         with self.assertRaises(ValueError):
@@ -1447,7 +1452,7 @@ class PlexNoPainel(ComPlex):
     def test_laco_inteiro_com_o_plex_caindo_e_voltando(self):
         self.ler(falso.sessao(quem="Olga"))
         pulso, parar, erros = coletor.Pulso(), threading.Event(), []
-        for alvo, nome, troca in ((coletor, "erro", lambda onde, e: erros.append((onde, type(e).__name__))), (plex, "VALE", 1),
+        for alvo, nome, troca in ((coletor, "erro", lambda onde, e: erros.append((onde, type(e).__name__))), (vigia, "VALE", 1),
                                   (coletor, "RITMO", 1), (conf, "STREMIO", False), (fontes.Fontes, "jellyfin", lambda _: {})):
             antigo = vars(alvo)[nome]
             setattr(alvo, nome, troca)
@@ -1572,11 +1577,11 @@ class PlexBiblioteca(ComPlex):
         coletor.atualizar_obras(self.c, jf)
         antes = self.obras()
         self.px.quebra = 503
-        self.assertEqual(coletor.atualizar_obras(self.c, jf), {1: self.p})
+        self.assertEqual(coletor.atualizar_obras(self.c, jf), {"p1": self.p})
         self.assertEqual((self.obras(), self.erros), (antes, ["biblioteca do plex 1"]))
         self.px.quebra = None
         self.px.biblioteca["2"][1].append(falso.ficha(604, type="show", title="Chegou Agora"))
-        self.assertEqual(coletor.atualizar_obras(self.c, None, {1: self.p}), {})
+        self.assertEqual(coletor.atualizar_obras(self.c, None, {"p1": self.p}), {})
         self.assertEqual(self.obras(), {**antes, "Chegou Agora": ("p1-604", 0)}, "a parte do Jellyfin não é pedida nem perdida")
 
     def test_biblioteca_vazia_de_repente_nao_apaga(self):
@@ -1753,8 +1758,7 @@ class PlexAcoes(ComPlex):
     def test_nunca_atinge_outra_pessoa_nem_outra_obra(self):
         for k in ({"quem": "Olga"}, {"quem": None}, {"id": "px:1:s2:501"}, {"id": "px:1:s1:502"}, {"id": "px:1:s1"}):
             self.assertEqual(self.fazer(**k)[0], 409, k)
-        with self.assertRaises(ValueError):
-            self.fazer(id="px:2:s1:501")
+        self.assertEqual(self.fazer(id="px:2:s1:501")[0], 409, "servidor que não está na configuração")
         self.assertEqual(self.fazer(so_teste=True, id="px:1:s2:501", quem="Olga")[0], 403)
         self.assertEqual(self.px.mortos, [])
 
@@ -1833,6 +1837,18 @@ class Entrada(Aparelho):
         velha = self.assina()
         self.assertEqual(self.postar("/api/entrar", self.assina())[0], 200)
         self.assertEqual(self.postar("/api/entrar", velha)[0], 401, "contador menor que o último: passkey copiada")
+
+    def test_passkey_vinda_do_app_do_android(self):
+        """O Android pode pôr a impressão da chave do app no lugar do endereço. Só a do app oficial entra."""
+        self.cadastro(self.convite())
+        links = json.loads(self.pedir("/.well-known/assetlinks.json")[1])
+        self.assertEqual([a["target"]["package_name"] for a in links], ["app.madoakari.painel"])
+        self.assertIn("delegate_permission/common.get_login_creds", links[0]["relation"])
+        impressao = bytes.fromhex(links[0]["target"]["sha256_cert_fingerprints"][0].replace(":", ""))
+        self.assertEqual(len(impressao), 32)
+        for nome, origem in (("outro app", bytes(32)), ("quase igual", impressao[:-1] + b"x")):
+            self.assertEqual(self.postar("/api/entrar", self.assina(origem="android:apk-key-hash:" + entrada.b64u(origem)))[0], 401, nome)
+        self.assertEqual(self.postar("/api/entrar", self.assina(origem="android:apk-key-hash:" + entrada.b64u(impressao)))[0], 200)
 
     def test_tirar_passkey_fecha_as_sessoes_dela(self):
         self.cadastro(self.convite())

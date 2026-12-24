@@ -108,8 +108,9 @@ export function aoVivo(chega, caiu) {
 }
 
 /** o dia, com quem ainda está assistindo (o histórico só recebe a sessão quando ela acaba) */
-export async function pegarDia(data) {
-  const [d, a] = await Promise.all([api("dia", { data }), !EM && Date.now() - lida < 15000 ? dado : api("agora")]);
+export async function pegarDia(data, servidor) {
+  const [d, lido] = await Promise.all([api("dia", { data, servidor }), !EM && Date.now() - lida < 15000 ? dado : api("agora")]);
+  const a = { ...lido, gente: lido.gente.filter(g => noServidor(g, servidor, lido.servidores)) };
   if (a.agora >= d.de && a.agora < d.ate) {
     const tem = new Set(d.sessoes.map(s => s.quem + s.obra + s.ep + s.inicio));
     for (const g of a.gente) if (!tem.has(g.quem + g.obra + g.ep + g.inicio)) d.sessoes.push({ ...g, fim: a.agora, min: (a.agora - g.inicio) / 60 });
@@ -256,9 +257,12 @@ export const link = (t, q) => `#${t}` + (q ? "?" + new URLSearchParams(Object.en
 /** no celular as três últimas ficam atrás de "Mais"; no computador aparecem todas */
 export function menu() {
   const ir = ([t, nome]) => h("a", { href: "#" + t, "data-tela": t }, nome);
-  const mais = h("div.maisTelas", { id: "mais", popover: "auto" }, MAIS.map(ir));
-  mais.addEventListener("click", (e) => { if (e.target.closest("a") && mais.matches(":popover-open")) mais.hidePopover(); });
-  return h("nav.menu", { "aria-label": "Telas" }, TELAS.map(ir), h("button", { type: "button", popovertarget: "mais", id: "abreMais" }, "Mais"), mais);
+  const novo = "popover" in HTMLElement.prototype;      // Chrome 114, Safari 17 e Firefox 125 em diante; antes deles, o menu abre e fecha por aqui
+  const mais = h("div.maisTelas", { id: "mais", popover: novo && "auto", class: novo ? "" : "fechado" }, MAIS.map(ir));
+  const abre = h("button", { type: "button", popovertarget: novo && "mais", id: "abreMais" }, "Mais");
+  if (novo) mais.addEventListener("click", (e) => { if (e.target.closest("a") && mais.matches(":popover-open")) mais.hidePopover(); });
+  else document.addEventListener("click", (e) => abre.setAttribute("aria-expanded", !mais.classList.toggle("fechado", !abre.contains(e.target) || !mais.classList.contains("fechado"))));
+  return h("nav.menu", { "aria-label": "Telas" }, TELAS.map(ir), abre, mais);
 }
 
 /** aviso de leitura: velha, sem resposta ou retrato de um instante passado */
@@ -358,14 +362,23 @@ export function iniciar(telas, alvo, antes = {}) {
   abrir();
 }
 
+// ---- mais de um servidor na configuração. Com um só a lista vem vazia e nada disto aparece
+/** o servidor de uma sessão. O que não tem nome na lista (Stremio) é lido junto com o primeiro */
+export const dono = (g, servidores) => servidores.find(s => s.servico === g.servico) || servidores[0];
+export const noServidor = (g, servidor, servidores) => !servidor || !servidores?.some(s => s.servico === servidor) || dono(g, servidores).servico === servidor;
+export const servidores = async () => dado?.servidores || (await api("agora")).servidores || [];
+/** "Todos", "Casa", "Praia"…, para o Hoje, o Histórico e os Números */
+export const filtro = (tela, q, l) => l.length > 1 && h("div.periodos.servidores", { role: "group", "aria-label": "Servidor" }, [{ nome: "Todos" }, ...l].map(s =>
+  h("a", { href: link(tela, { ...q, servidor: s.servico }), "aria-current": (q.servidor || "") === (s.servico || "") ? "true" : null }, s.nome)));
+
 /** seletor de dia do Hoje */
-export function dias(data, agora) {
+export function dias(data, agora, servidor) {
   const hoje = iso(agora), ontem = desloca(hoje, -1);
   const nome = data === hoje ? "Hoje" : data === ontem ? "Ontem" : diaLongo(doIso(data));
   return h("div.dias", null,
-    h("a.passo", { href: link("hoje", { data: desloca(data, -1) }), "aria-label": "Dia anterior" }, "‹"),
+    h("a.passo", { href: link("hoje", { data: desloca(data, -1), servidor }), "aria-label": "Dia anterior" }, "‹"),
     h("span.nomeDia", null, nome),
-    data < hoje ? h("a.passo", { href: link("hoje", { data: desloca(data, 1) }), "aria-label": "Dia seguinte" }, "›")
+    data < hoje ? h("a.passo", { href: link("hoje", { data: desloca(data, 1), servidor }), "aria-label": "Dia seguinte" }, "›")
       : h("span.passo.fim", { "aria-hidden": "true" }, "›"));
 }
 export const periodos = (q, rota = "numeros") => h("div.periodos", { role: "group", "aria-label": "Período" },

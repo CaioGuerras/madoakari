@@ -23,7 +23,7 @@ body:
     id: ambiente
     attributes:
       label: Ambiente
-      description: Sistema, versão do Python, servidor (Jellyfin ou Plex, com a versão), navegador ou celular.
+      description: Sistema, versão do Python, servidor (Jellyfin, Emby ou Plex, com a versão), navegador ou celular.
       placeholder: Debian 13, Python 3.13, Jellyfin 10.11, Firefox no Android
   - type: textarea
     id: conferir

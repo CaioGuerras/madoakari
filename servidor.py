@@ -36,16 +36,18 @@ import entrada  # noqa: E402
 import fontes  # noqa: E402
 import lugares  # noqa: E402
 import mapa  # noqa: E402
-import plex  # noqa: E402
+import rede  # noqa: E402
+import vigia  # noqa: E402
 
 AQUI = os.path.dirname(os.path.realpath(__file__))
 TIPOS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json; charset=utf-8"}
+         ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json; charset=utf-8",
+         ".json": "application/json"}
 TROCAR = (".html", ".js", ".webmanifest")      # nestes, {{NOME}} e {{FUSO}} vêm do config.json e {{V}} é a versão das telas
 ENCOLHE = re.compile(r"application/|text/(?!event-stream)|image/svg")      # vai em gzip quando passa de 1 kB
 UM_DIA, UM_ANO = "private, max-age=86400", "private, max-age=31536000, immutable"
 ABERTOS = {"/entrar.js", "/entrar.css", "/app.webmanifest", "/fontes/manrope.woff2", "/icones/icone.svg", "/icones/192.png",
-           "/icones/512.png", "/icones/apple.png"}
+           "/icones/512.png", "/icones/apple.png", "/.well-known/assetlinks.json"}      # o último diz ao Android qual app é o nosso
 IMAGENS = ("image/jpeg", "image/png", "image/webp")      # SVG não: roda código dentro do painel
 TRAVAS = [threading.Lock() for _ in range(32)]      # uma imagem, um pedido por vez
 TELAS_ABERTAS = 30      # ligações ao vivo ao mesmo tempo; cada uma ocupa uma linha de execução
@@ -155,7 +157,7 @@ class Pedido(BaseHTTPRequestHandler):
             return self.vivo()
         if caminho.startswith("/api/"):
             return self.api(caminho[5:], q)
-        if m := re.fullmatch(r"/(capa|fundo)/([0-9a-f]{32}|p\d{1,2}-\d{1,12})", caminho):
+        if m := re.fullmatch(r"/(capa|fundo)/([0-9a-f]{32}|[jep]\d{1,2}-(?:[0-9a-f]{32}|\d{1,12}))", caminho):
             return self.imagem(*m.groups(), inteiro(q, "l", 300, 40, 1600))
         return self.arquivo(caminho, v=q.get("v"))
 
@@ -239,24 +241,24 @@ class Pedido(BaseHTTPRequestHandler):
             return self.responder(200, entrada.conta(entrada.token(self.headers.get("Cookie"))))
         c = dados.abrir(self.server.banco)
         try:
-            agora = int(time.time())
+            agora, so = int(time.time()), rede.servicos(q.get("servidor"))
             em = self.server.modo_bancada and q.get("em")
             if em:
                 agora = int(dt.datetime.fromisoformat(em).replace(tzinfo=dados.FUSO).timestamp())
             if rota == "agora":
                 r = bancada.instante(c, agora) if em else coletor.ao_vivo(c, com_teste=self.server.modo_bancada)
             elif rota == "dia":
-                r = dados.dia(c, dt.date.fromisoformat(q["data"]) if q.get("data") else dados.dia_de(agora))
+                r = dados.dia(c, dt.date.fromisoformat(q["data"]) if q.get("data") else dados.dia_de(agora), so)
                 r["agora"] = agora
             elif rota == "historico":
                 r = dados.historico(c, q.get("pessoa"), q.get("obra"), inteiro(q, "antes", 0, 0, 1 << 40) or None,
-                                    inteiro(q, "limite", 60, 1, 500), inteiro(q, "antesId", 0, 0, 1 << 40))
+                                    inteiro(q, "limite", 60, 1, 500), inteiro(q, "antesId", 0, 0, 1 << 40), so)
             elif rota == "numeros":
-                r = dados.numeros(c, inteiro(q, "dias", 30, 0, 3660), agora)
+                r = dados.numeros(c, inteiro(q, "dias", 30, 0, 3660), agora, so)
             elif rota == "servidor":
                 r = {"agora": agora, "programa": conf.SERVIDOR, "dividida": conf.DIVIDIDA, "total": carga.TOTAL, "serie": carga.serie(c, agora), **carga.motivos(c, agora)}
             elif rota == "moradores":
-                r = {"nomes": dados.moradores(c)}
+                r = {"nomes": dados.moradores(c), "por": {s["servico"]: dados.moradores(c, servicos=rede.servicos(s["servico"])) for s in rede.lista()}}
             elif rota == "avisos":
                 r = {"agora": agora, **avisos.tela(c)}
             elif rota == "nunca":
@@ -287,8 +289,8 @@ class Pedido(BaseHTTPRequestHandler):
 
     @staticmethod
     def pedir_imagem(tipo, item, largura):
-        if item[0] == "p":
-            p = plex.de(item)
+        if vigia.marca(item):
+            p = rede.de(item)
             return p.imagem(tipo, item.split("-")[1], largura) if p else (404, "", b"")
         if not conf.JELLYFIN:
             return 404, "", b""

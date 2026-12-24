@@ -1,14 +1,16 @@
 """Mandar mensagem na tela e encerrar, no aparelho de uma pessoa.
 
-O Jellyfin responde "certo" até quando o app ignora o comando (visto em 22/12). Por isso, aqui: só vai para quem declara que
+O Jellyfin (e o Emby) responde "certo" até quando o app ignora o comando (visto em 22/12). Por isso, aqui: só vai para quem declara que
 aceita, confere na hora se ainda é a mesma pessoa vendo a mesma obra, e o "encerrou" sai da leitura da sessão, não da resposta."""
+import re
 import threading
 import time
 
 import conf
 import dados
 import fontes
-import plex
+import rede
+import vigia
 
 CABECALHO = conf.CABECALHO      # o nome que aparece na TV de quem assiste
 LIMITE, NA_TELA = 200, 15000      # letras; ms na tela
@@ -31,7 +33,7 @@ def limpo(texto):
 def achar(chave, quem, pedir):
     """A sessão de agora, só se ainda for da mesma pessoa e da mesma obra que estavam na tela do painel."""
     p = chave.split(":") if isinstance(chave, str) else []
-    if len(p) != 3 or p[0] != "jf":
+    if len(p) != 3 or not re.fullmatch(r"jf\d{0,2}|em\d{1,2}", p[0]):
         raise ValueError("sessão")
     for s in pedir("/Sessions?activeWithinSeconds=900"):
         if s.get("Id") == p[1] and (s.get("NowPlayingItem") or {}).get("Id") == p[2] and s.get("UserName") == quem:
@@ -55,7 +57,7 @@ def no_plex(p, tipo, corpo, texto, so_teste, dorme):
         return NAO_ACEITA
     try:
         p.encerrar(sessao, texto)
-    except plex.Recusou as e:
+    except vigia.Recusou as e:
         if e.codigo == 404:
             return SUMIU
         if e.codigo == 401:
@@ -74,8 +76,13 @@ def fazer(tipo, corpo, so_teste=False, pedir=fontes.pedir, mandar=fontes.mandar,
     if tipo == "mensagem" and not texto:
         raise ValueError("escreva a mensagem")
     with UMA:
-        if p := plex.de(corpo.get("id")):
+        p = rede.de(corpo.get("id"))
+        if p and p.tipo == "Plex":
             return no_plex(p, tipo, corpo, texto, so_teste, dorme)
+        if p:
+            pedir, mandar = p.pedir, p.mandar
+        elif vigia.marca(corpo.get("id")):
+            return SUMIU      # o servidor saiu da configuração
         s = achar(corpo.get("id"), corpo.get("quem"), pedir)
         if not s:
             return SUMIU

@@ -36,22 +36,25 @@ def sem_criptografia():
 
 
 def montar(pasta, porta, fuso):
-    """Escreve a configuração na pasta temporária e liga os dois servidores de mentira."""
+    """Escreve a configuração na pasta temporária e liga os servidores de mentira. Devolve os que falam a língua do Jellyfin, na ordem da configuração."""
     sys.path[:0] = [str(AQUI), str(AQUI / "demo")]
     import jellyfin_falso
     from plex_falso import CHAVE
     chave = secrets.token_hex(16)
-    jf, px = jellyfin_falso.Jellyfin(chave), jellyfin_falso.Plex()
+    casa, praia, sitio, porao = [*(jellyfin_falso.Jellyfin(chave, n) for n in ("Casa", "Praia")), jellyfin_falso.Emby(chave, "Sítio"), jellyfin_falso.Plex()]
     for nome, valor in (("jellyfin", chave), ("plex", CHAVE)):
         with open(os.open(pasta / nome, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
             f.write(valor)
+
+    def ficha(nome, servidor, segredo="jellyfin"):
+        return {"nome": nome, "endereco": servidor.endereco, "segredo": str(pasta / segredo)}
+
     (pasta / "config.json").write_text(json.dumps({
         "nome": "Madoakari", "origem": f"http://localhost:{porta}", "porta": porta, "pasta": str(pasta / "dados"), "fuso": fuso, "dono": "Ana",
-        "jellyfin": {"endereco": jf.endereco, "segredo": str(pasta / "jellyfin")},
-        "plex": [{"nome": "Plex", "endereco": px.endereco, "segredo": str(pasta / "plex")}]}))
+        "jellyfin": [ficha("Casa", casa), ficha("Praia", praia)], "emby": [ficha("Sítio", sitio)], "plex": [ficha("Porão", porao, "plex")]}))
     os.environ |= {"PAINEL_CONFIG": str(pasta / "config.json"), "TZ": fuso}
     time.tzset()
-    return jf, px
+    return casa, praia, sitio
 
 
 def carga_de_mentira(mundo, sessoes):
@@ -67,7 +70,7 @@ def preparar(pasta, porta=8302, fuso="America/Sao_Paulo"):
     """Devolve o painel pronto para atender, com o coletor já ligado."""
     sem_criptografia()
     pasta = pathlib.Path(pasta)
-    jf, _ = montar(pasta, porta, fuso)
+    falsos = montar(pasta, porta, fuso)
     import mundo
     import avisos
     import carga
@@ -75,16 +78,18 @@ def preparar(pasta, porta=8302, fuso="America/Sao_Paulo"):
     import conf
     import dados
     import fontes
+    import jelly
     import plex
     import servidor
     fontes.lugar = lambda ip: mundo.DE_QUEM.get(ip, (None, None))      # os endereços são os reservados para exemplo: nenhuma base os conhece
-    carga.Carga.ler, carga.TOTAL = carga_de_mentira(mundo, jf.sessoes), 16
+    carga.Carga.ler, carga.TOTAL = carga_de_mentira(mundo, falsos[0].sessoes), 16
     conf.AVISA, avisos.telegram = True, lambda texto: None      # mostra a tela dos avisos, mas nenhum sai daqui
     c, agora = dados.abrir(), int(time.time())
     mundo.semear(c, dados, agora)
     with c:      # quem já estava assistindo quando a demonstração abriu
-        for n, item, seg, (quem, _, x, t, e, *_r) in jf.cena():
-            _no_meio(c, f"jf:{n}:{item}", quem, mundo.titulo(x, t, e), agora - seg, agora)
+        for falso, painel in zip(falsos, (jelly.PRINCIPAL, *jelly.SERVIDORES.values())):
+            for n, item, seg, (quem, _, x, t, e, *_r) in falso.cena():
+                _no_meio(c, f"{painel.fonte}{n}:{falso.fora(item)}", quem, mundo.titulo(x, t, e), agora - seg, agora)
         quem, x, t, e, fracao = mundo.DO_PLEX
         for n in plex.SERVIDORES:
             _no_meio(c, f"px:{n}:s1:702", quem, mundo.titulo(x, t, e), agora - mundo.SERIES[x][2] * 60 * fracao, agora)

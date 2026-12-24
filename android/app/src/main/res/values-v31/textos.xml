@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Janela" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ceu</item>
+        <item name="android:statusBarColor">@color/ceu</item>
+        <item name="android:navigationBarColor">@color/ceu</item>
+        <item name="android:colorAccent">#ffd58a</item>
+        <item name="android:windowSplashScreenBackground">@color/ceu</item>
+    </style>
+</resources>

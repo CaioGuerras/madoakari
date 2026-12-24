@@ -36,6 +36,7 @@ ESQUECIDOS = {"contramao": 390, "o-relojoeiro": 260, "areia-vermelha": 118}     
 NO_PLEX = "orbita-baixa"
 CAPAS = {ident(x): x for x in (*SERIES, *FILMES)}
 EPISODIOS = {ident(f"{x} {t} {e}"): (x, t, e) for x in SERIES for t in (1, 2) for e in range(1, SERIES[x][3] + 1)}
+NUMERO = {item: str(n) for n, item in enumerate((*CAPAS, *EPISODIOS), 101)}      # no Emby o item é um número curto
 
 FAIXA_4K = {"Codec": "hevc", "Width": 3840, "Height": 2160, "VideoRangeType": "HDR10", "BitDepth": 10, "Profile": "Main 10", "AverageFrameRate": 23.976}
 FAIXA_HD = {"Codec": "h264", "Width": 1920, "Height": 1080, "VideoRangeType": "SDR", "BitDepth": 8, "Profile": "High", "AverageFrameRate": 23.976}
@@ -86,8 +87,13 @@ PESSOAS = {     # nome: (cidade, aparelhos, quanto assiste por dia, hora preferi
     "Iara": ("Belém", (TV,), .5, 20, ("cartas-para-jupiter", "guardioes-do-bambu")),
     "Joaquim": ("Belo Horizonte", (KODI,), .3, 16, ("a-ultima-balsa", "rota-9")),
     "Lia": ("Recife", (IPHONE, TV), .4, 13, ("os-vizinhos-do-302", "o-jardim-de-ines")),
-    "Nuno": ("Lisboa", (WEB,), .22, 23, ("mare-alta", "orbita-baixa")),
+    "Nuno": ("Lisboa", (("Emby Web", "Firefox"),), .22, 23, ("mare-alta", "orbita-baixa")),
 }
+SERVIDORES = {     # nome: (como o serviço se chama no histórico, quem é de lá)
+    "Casa": ("Jellyfin", ("Ana", "Bento", "Davi", "Gabi", "Heitor", "Iara", "Joaquim")), "Praia": ("Jellyfin Praia", ("Olga", "Lia")),
+    "Sítio": ("Emby", ("Elisa", "Nuno")), "Porão": ("Plex", ("Fábio",)),
+}
+SERVICO = {quem: servico for servico, gente in SERVIDORES.values() for quem in gente}
 NOME_COMPLETO = {c.split(",")[0]: c for c in CIDADES}
 
 # ---------- quem está assistindo ao abrir ----------
@@ -138,7 +144,7 @@ def semear(c, dados, agora=None):
                     if s.random() > gosto:
                         continue
                     x = s.choice(preferidas) if s.random() < .72 else s.choice([o for o in (*SERIES, *FILMES) if o not in ESQUECIDOS])
-                    if quem != "Fábio" and x == NO_PLEX and s.random() < .6:
+                    if SERVICO[quem] != "Plex" and x == NO_PLEX and s.random() < .6:
                         x = preferidas[0]
                     if x in FILMES and s.random() < .55 and any(p in SERIES for p in preferidas):
                         x = next(p for p in preferidas if p in SERIES)      # filme se vê menos vezes que episódio
@@ -170,7 +176,7 @@ def _uma(c, dados, s, quem, cidade, aparelho, x, parou, ini, agora):
     r = s.random()
     modo = "direto" if r < .78 else "convertendo vídeo" if r < .9 else "áudio convertido"
     d = {"titulo": titulo(x, t, e), "usuario": quem, "app": " · ".join(aparelho), "minutos": visto, "modo": modo,
-         "servico": "Plex" if quem == "Fábio" else "Jellyfin"}
+         "servico": SERVICO[quem]}
     c.execute(dados.GRAVAR, dados.registro(d, ini, fim, "demo", None, NOME_COMPLETO[cidade]))
     obra, ep, _ = dados.separar(d["titulo"])
     c.execute("insert into onde(pessoa,usuario,obra,sessao,teste,desde,visto,cidade) values(?,?,?,?,0,?,?,?)",

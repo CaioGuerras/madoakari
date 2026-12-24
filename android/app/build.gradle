@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace = 'app.madoakari.painel'
+    compileSdk = 37
+    buildToolsVersion = '37.0.0'
+    defaultConfig {
+        applicationId = 'app.madoakari.painel'
+        minSdk = 28          // Android 9: é o mínimo da passkey
+        targetSdk = 36       // com 37, falar com o servidor da rede de casa pede mais uma permissão
+        versionCode = 1
+        versionName = '1.0.0'
+    }
+    buildTypes { release { minifyEnabled = true; shrinkResources = true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    dependenciesInfo { includeInApk = false; includeInBundle = false }
+}
+
+dependencies { implementation 'androidx.webkit:webkit:1.18.0' }

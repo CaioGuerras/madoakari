@@ -1,4 +1,4 @@
-"""Um Jellyfin e um Plex de mentira, só com o que o painel pergunta. Atendem apenas nesta máquina e morrem com a demonstração."""
+"""Jellyfin, Emby e Plex de mentira, só com o que o painel pergunta. Atendem apenas nesta máquina e morrem com a demonstração."""
 import json
 import pathlib
 import sys
@@ -27,8 +27,8 @@ def iso(t):
 class Jellyfin(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, chave, porta=0):
-        self.chave, self.ligou, self.encerradas = chave, time.time(), set()
+    def __init__(self, chave, nome="Casa", porta=0):
+        self.chave, self.nome, self.gente, self.ligou, self.encerradas = chave, nome, mundo.SERVIDORES[nome][1], time.time(), set()
         super().__init__(("127.0.0.1", porta), Mao)
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
@@ -36,12 +36,18 @@ class Jellyfin(ThreadingHTTPServer):
     def endereco(self):
         return f"http://127.0.0.1:{self.server_port}"
 
+    def fora(self, item):
+        """O número do item como este servidor escreve."""
+        return item
+
+    dentro = fora
+
     def cena(self):
         """Quem está na cena neste segundo: (número da sessão, item, segundos já vistos, linha da cena)."""
         t = time.time() - self.ligou
         for linha in mundo.CENA:
             quem, _, x, temp, ep, fracao, pausada, _, _, espera = linha
-            if t >= espera and (n := mundo.ident(f"sessão {quem}")) not in self.encerradas:
+            if quem in self.gente and t >= espera and (n := mundo.ident(f"sessão {quem}")) not in self.encerradas:
                 item = mundo.item_de(x, temp, ep)
                 total = mundo.arquivo(item)[1]
                 yield n, item, (total * fracao + (0 if pausada else t - espera)) % total, linha
@@ -49,24 +55,49 @@ class Jellyfin(ThreadingHTTPServer):
     def sessoes(self):
         l, vendo = [], set()
         for n, item, seg, (quem, (app, aparelho), x, t, e, _, pausada, legenda, conversao, _) in self.cena():
-            fonte, total = mundo.arquivo(item)
-            serie = {"Type": "Episode", "Name": mundo.titulo(x, t, e).split(" · ")[1], "SeriesName": mundo.SERIES[x][0], "SeriesId": mundo.ident(x),
+            fonte, total = self.arquivo(item)
+            serie = {"Type": "Episode", "Name": mundo.titulo(x, t, e).split(" · ")[1], "SeriesName": mundo.SERIES[x][0], "SeriesId": self.fora(mundo.ident(x)),
                      "ParentIndexNumber": t, "IndexNumber": e} if t else {"Type": "Movie", "Name": mundo.FILMES[x][0], "ProductionYear": mundo.FILMES[x][1]}
             vendo.add(quem)
             l.append(self.sessao(n, quem, app, aparelho) | {
-                "NowPlayingItem": {"Id": item, "RunTimeTicks": total * TIQUE, "Container": fonte["Container"], "MediaStreams": fonte["MediaStreams"], **serie},
+                "NowPlayingItem": {"Id": self.fora(item), "RunTimeTicks": total * TIQUE, "Container": fonte["Container"], "MediaStreams": fonte["MediaStreams"], **serie},
                 "PlayState": {"PositionTicks": int(seg * TIQUE), "IsPaused": pausada, "MediaSourceId": fonte["Id"], "AudioStreamIndex": 1,
                               "SubtitleStreamIndex": legenda, "PlayMethod": "Transcode" if conversao else "DirectPlay"},
                 **({"TranscodingInfo": conversao} if conversao else {})})
-        for quem in ("Gabi", "Lia"):      # com o app aberto, escolhendo o que ver
+        for quem in {"Gabi", "Lia"}.intersection(self.gente):      # com o app aberto, escolhendo o que ver
             l.append(self.sessao(mundo.ident(f"sessão {quem}"), quem, *mundo.PESSOAS[quem][1][0]))
         return l
+
+    def arquivo(self, item):
+        return mundo.arquivo(item)
 
     @staticmethod
     def sessao(n, quem, app, aparelho):
         return {"Id": n, "UserId": mundo.ident(quem), "UserName": quem, "Client": app, "DeviceName": aparelho, "ApplicationVersion": "1.0",
                 "RemoteEndPoint": mundo.IP[mundo.PESSOAS[quem][0]], "LastActivityDate": iso(time.time() - 4), "PlayState": {},
                 "SupportsMediaControl": True, "SupportedCommands": QUEM_PODE}
+
+
+class Emby(Jellyfin):
+    """O mesmo servidor com o que o Emby faz diferente: item numerado, HDR com outro nome e controle em outro campo."""
+    def fora(self, item):
+        return mundo.NUMERO.get(item, item)
+
+    def dentro(self, numero):
+        return next((i for i, n in mundo.NUMERO.items() if n == numero), numero)
+
+    def arquivo(self, item):
+        fonte, total = mundo.arquivo(item)
+        faixas = [{**f, "ExtendedVideoType": "Hdr10" if f["VideoRangeType"] == "HDR10" else "None"} if "VideoRangeType" in f else f for f in fonte["MediaStreams"]]
+        for f in faixas:
+            f.pop("VideoRangeType", None)
+        return fonte | {"Id": f"mediasource_{self.fora(item)}", "MediaStreams": faixas}, total
+
+    @staticmethod
+    def sessao(*de_quem):
+        s = Jellyfin.sessao(*de_quem)
+        s["SupportsRemoteControl"] = s.pop("SupportsMediaControl")
+        return s
 
 
 def obra(x, dias=400):
@@ -102,26 +133,25 @@ class Mao(BaseHTTPRequestHandler):
                 s.encerradas.add(n)
                 self.dar(204)
             case ["Users"]:
-                self.dar(200, [{"Id": mundo.ident(n), "Name": n, "Policy": {"IsAdministrator": n == "Ana"}} for n in mundo.PESSOAS if n != "Fábio"])
+                self.dar(200, [{"Id": mundo.ident(n), "Name": n, "Policy": {"IsAdministrator": n == s.gente[0]}} for n in mundo.PESSOAS if n in s.gente])
             case ["System", "Info"]:
                 self.dar(200, {"Version": "10.11.0", "ServerName": "Demonstração"})
-            case ["Items", item, "Images", qual, *_] if item in mundo.CAPAS:
-                self.dar(200, imagem(mundo.CAPAS[item], qual == "Backdrop"), "image/webp")
+            case ["Items", item, "Images", qual, *_] if s.dentro(item) in mundo.CAPAS:
+                self.dar(200, imagem(mundo.CAPAS[s.dentro(item)], qual == "Backdrop"), "image/webp")
             case ["Users", _, "Items"]:
-                self.dar(200, {"Items": [{"Id": mundo.ident(x)} for x in (*mundo.SERIES, *mundo.FILMES) if x not in mundo.ESQUECIDOS]})
+                self.dar(200, {"Items": [{"Id": s.fora(mundo.ident(x))} for x in (*mundo.SERIES, *mundo.FILMES) if x not in mundo.ESQUECIDOS]})
             case ["Items"] if "Ids" in q:
-                self.dar(200, {"Items": [self.ficha(i) for i in q["Ids"].split(",") if i in mundo.EPISODIOS or i in mundo.CAPAS]})
+                self.dar(200, {"Items": [self.ficha(i) for i in map(s.dentro, q["Ids"].split(",")) if i in mundo.NUMERO]})
             case ["Items"]:
-                self.dar(200, {"Items": [obra(x) for x in (*mundo.SERIES, *mundo.FILMES)]})
-            case ["Items", item] if item in mundo.EPISODIOS or item in mundo.CAPAS:
-                self.dar(200, self.ficha(item))
+                self.dar(200, {"Items": [obra(x) | {"Id": s.fora(mundo.ident(x))} for x in (*mundo.SERIES, *mundo.FILMES)]})
+            case ["Items", item] | ["Users", _, "Items", item] if s.dentro(item) in mundo.NUMERO:
+                self.dar(200, self.ficha(s.dentro(item)))
             case _:
                 self.dar(404)
 
-    @staticmethod
-    def ficha(item):
-        fonte, total = mundo.arquivo(item)
-        return {"Id": item, "MediaSources": [fonte], "RunTimeTicks": total * TIQUE}
+    def ficha(self, item):
+        fonte, total = self.server.arquivo(item)
+        return {"Id": self.server.fora(item), "MediaSources": [fonte], "RunTimeTicks": total * TIQUE}
 
     do_GET = do_POST = atender
 

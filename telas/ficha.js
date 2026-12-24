@@ -20,11 +20,11 @@ function legenda(g) {
 }
 
 /** [[rótulo, texto ou null, classe]] */
-export function linhas(g, agora) {
+export function linhas(g, agora, servidores = []) {
   const a = g.arquivo || {}, v = a.video, conv = g.modo && g.modo !== "direto";
   return [
     ["Onde", g.local || g.cidade], ["Aparelho", g.aparelho],
-    ["App", junta([g.app, g.versao].filter(Boolean).join(" "), g.servico && g.servico !== g.app && `pelo ${g.servico}`)],
+    ["App", junta([g.app, g.versao].filter(Boolean).join(" "), g.servico && g.servico !== g.app && !servidores.some(s => s.servico === g.servico) && `pelo ${g.servico}`)],
     ["Entrega", entrega(g), conv ? "conv" : ""],
     conv && ["Motivo", g.conversao?.motivos?.length ? C.lista(g.conversao.motivos) : null, "conv"],
     ["Vídeo", v ? junta(v.res, v.larg && `${v.larg}×${v.alt}`, v.codec, v.perfil, v.bits && `${v.bits} bits`, v.hdr, v.fps && `${C.n(v.fps)} quadros/s`, C.mb(v.bitrate)) : g.qualidade],

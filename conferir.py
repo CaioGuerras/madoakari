@@ -8,7 +8,9 @@ from zoneinfo import ZoneInfo
 
 import conf
 import fontes
+import jelly
 import plex
+import vigia
 
 
 def _erro(e):
@@ -19,7 +21,7 @@ def _erro(e):
         return str(e)
     if isinstance(e, PermissionError):
         return "sem permissão para ler o arquivo da chave"
-    if isinstance(e, plex.Recusou):
+    if isinstance(e, vigia.Recusou):
         return "a chave não foi aceita" if e.codigo in (401, 403) else f"respondeu {e.codigo}"
     if isinstance(e, (OSError, http.client.HTTPException)):
         return "não respondeu nesse endereço"
@@ -42,8 +44,9 @@ def endereco():
     return False, "a passkey só funciona com https: ponha um proxy com certificado na frente"
 
 
-def jellyfin():
-    v, gente = fontes.pedir("/System/Info").get("Version"), len(fontes.pedir("/Users"))
+def jellyfin(pedir=None):
+    pedir = pedir or fontes.pedir
+    v, gente = pedir("/System/Info").get("Version"), len(pedir("/Users"))
     return True, f"versão {v}, {gente} conta{'s' * (gente != 1)}"
 
 
@@ -79,10 +82,11 @@ def telegram():
 def itens():
     r = [("Endereço", endereco), ("Pasta dos dados", pasta), ("Fuso", lambda: (True, ZoneInfo(conf.FUSO).key))]
     if conf.JELLYFIN:
-        r.append(("Jellyfin", jellyfin))
+        r.append((jelly.PRINCIPAL.rotulo if jelly.PRINCIPAL else "Jellyfin", jellyfin))
+    r += [(p.rotulo, lambda p=p: jellyfin(p.pedir)) for p in jelly.SERVIDORES.values()]
     r += [(p.rotulo, lambda p=p: do_plex(p)) for p in plex.SERVIDORES.values()]
-    if not conf.JELLYFIN and not plex.SERVIDORES:
-        r.append(("Servidor", lambda: (False, "nenhum: preencha “jellyfin” ou “plex” no config.json")))
+    if not conf.JELLYFIN and not jelly.SERVIDORES and not plex.SERVIDORES:
+        r.append(("Servidor", lambda: (False, "nenhum: preencha “jellyfin”, “emby” ou “plex” no config.json")))
     return r + [("Cidades", cidades), ("Telegram", telegram)]
 
 

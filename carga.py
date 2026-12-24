@@ -11,7 +11,7 @@ import dados
 
 HZ, PAGINA = os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE")
 TOTAL = os.cpu_count() or 1        # núcleos da máquina: o 100% da tela
-NOMES = {"Jellyfin": ("jellyfin", "ffmpeg"), "Plex": ("Plex Media Serv", "Plex Transcoder")}      # o /proc corta em 15 letras
+NOMES = {"Jellyfin": ("jellyfin", "ffmpeg"), "Emby": ("EmbyServer", "ffmpeg"), "Plex": ("Plex Media Serv", "Plex Transcoder")}      # o /proc corta em 15 letras
 
 
 class Carga:

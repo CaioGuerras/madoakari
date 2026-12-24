@@ -8,9 +8,9 @@ const fatos = (l) => h("dl.fatos.linha", null, l.map(([k, v, x]) => h("div", nul
 const agoraServidor = (d) => {
   const c = d.carga, tocando = d.gente.filter(g => !g.pausado), banda = tocando.reduce((t, g) => t + (g.banda || 0), 0), sem = tocando.filter(g => !g.banda).length;
   if (!c) return h("p.soma", null, "Ainda sem leitura do servidor.");
-  const nome = c.programa || "Jellyfin", grande = (n) => C.uso(n, c.total).replace("menos de", "<");      // em letra grande, "menos de 1%" parte em duas linhas
-  const saindo = ["Banda", C.mb(banda) || "0", `estimada, para ${C.plural(tocando.length, "tela", "telas")}${sem ? `; ${sem} sem dado` : ""}`];
-  if (c.ligado === false) return h("p.aviso", null, `O ${nome} está fora do ar.`);
+  const l = d.servidores || [], nome = l.length ? `servidor ${l[0].nome}` : c.programa || "Jellyfin", grande = (n) => C.uso(n, c.total).replace("menos de", "<");      // em letra grande, "menos de 1%" parte em duas linhas
+  const saindo = ["Banda", C.mb(banda) || "0", `estimada, para ${C.plural(tocando.length, "tela", "telas")}${l.length ? ` em ${l.length} servidores` : ""}${sem ? `; ${sem} sem dado` : ""}`];
+  if (c.ligado === false) return [h("p.aviso", null, `O ${nome} está fora do ar.`), l.length > 0 && fatos([saindo])];
   if (!c.ligado) return [fatos([saindo]), h("p.nota", null, `Processador e memória ficam sem medida: o ${nome} não aparece nesta máquina.`)];
   return [fatos([["Processador", grande(c.nucleos), `usado pelo ${nome} e suas conversões`], ["Conversão", c.processos ? grande(c.nucleosConversao) : "0%", `do processador, em ${C.plural(c.processos || 0, "processo", "processos")}`],
     ["Memória", C.gb(c.memoria) || "não informada", `do ${nome} e das conversões`], saindo]),
@@ -25,13 +25,13 @@ function perfil(serie, partes, alto, rotulo, dica, topo) {
 }
 const maior = (l, f) => Math.max(0, ...l.map(f).filter(v => v != null));
 export async function servidor(q, aoSair) {
-  const d = await C.api("servidor"), s = d.serie, lidos = s.filter(p => p.nucleos != null).length, minutos = s.filter(p => p.banda != null).length;
+  const [d, l] = await Promise.all([C.api("servidor"), C.servidores()]), s = d.serie, lidos = s.filter(p => p.nucleos != null).length, minutos = s.filter(p => p.banda != null).length;
   const vivo = h("div"), topo = maior(s, p => p.nucleos), banda = maior(s, p => p.banda);
   await new Promise((ok, falha) => aoSair(C.aoVivo((a) => { vivo.replaceChildren(...[agoraServidor(a)].flat().filter(Boolean)); ok(); }, falha)));
   const vezes = d.motivos[0]?.vezes || 1, pc = (n) => C.uso(n, d.total, true);
   return [cab("Servidor"), vivo,
     (lidos > 0 || !minutos) && h("section", null, h("h3", null, "Processador nas últimas 24 horas"), lidos < 2 ? h("p.soma", null, "As leituras começaram agora. O gráfico aparece em alguns minutos.") : [
-      h("p.legenda", null, h("i.conversao"), "Conversão", h("i.resto"), `Resto do ${d.programa}`),
+      h("p.legenda", null, h("i.conversao"), "Conversão", h("i.resto"), `Resto do ${l.length ? `servidor ${l[0].nome}` : d.programa}`),
       perfil(s, [[p => p.nucleos == null ? null : p.nucleos - (p.conversao || 0), "resto"], [p => p.conversao || 0, "conversao"]], topo || 1, `Uso do processador nas últimas 24 horas. Maior valor: ${pc(topo)}.`,
         p => `${pc(p.nucleos)} do processador, ${p.conversao ? pc(p.conversao) : "0%"} em conversão, ${C.plural(p.gente || 0, "tela", "telas")}`, pc(topo))]),
     minutos > 1 && h("section", null, h("h3", null, "Banda estimada nas últimas 24 horas"), banda
@@ -157,5 +157,7 @@ export async function aparelhos() {
     h("div.duas", null,
       h("section", null, h("h3", null, "Passkeys"), h("p.soma.antes", null, "Entram sem senha, com o dedo, o rosto ou o PIN do aparelho."), d.passkeys.length ? d.passkeys.map(p => linha(p.nome, `Criada em ${C.diaCurto(p.criada)}, ${p.usada ? `usada ${C.quando(p.usada, agora)}` : "ainda não usada"}`, tirar("remover", { id: p.id }, "Remover", "Remover mesmo"))) : h("p.soma", null, "Nenhuma passkey cadastrada."), chamar, convite, senha),
       h("section", null, h("h3", null, "Onde está aberto"), d.sessoes.length ? d.sessoes.map(s => linha(s.aparelho, [s.atual ? "Este aparelho" : `Visto ${C.quando(s.visto, agora)}`, s.senha && "entrou com a senha"].filter(Boolean).join(", "),
-        s.atual ? h("button.mais", { type: "button", onclick: async () => { await C.enviar("sair"); location.reload(); } }, "Sair") : tirar("remover", { id: s.id }, "Encerrar", "Encerrar mesmo"))) : h("p.soma", null, "Nenhuma sessão aberta.")))];
+        s.atual ? h("button.mais", { type: "button", onclick: async () => { await C.enviar("sair"); location.reload(); } }, "Sair") : tirar("remover", { id: s.id }, "Encerrar", "Encerrar mesmo"))) : h("p.soma", null, "Nenhuma sessão aberta."))),
+    /MadoakariApp\//.test(navigator.userAgent) && h("section", null, h("h3", null, "Aplicativo"), linha(location.host, "É o painel que este app abre.",
+      h("button.mais", { type: "button", onclick: () => { location.href = "madoakari://trocar"; } }, "Trocar")))];
 }

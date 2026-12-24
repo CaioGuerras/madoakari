@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O Android não deixa liberar http só para a rede de casa; quem barra o resto é Endereco.java. -->
+<network-security-config><base-config cleartextTrafficPermitted="true" /></network-security-config>

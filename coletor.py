@@ -10,9 +10,11 @@ import carga
 import conf
 import dados
 import fontes
+import jelly
 import lugares
 import mapa
-import plex
+import rede
+import vigia
 
 sys.dont_write_bytecode = True
 EMENDA = 300          # s: voltar ao mesmo título nesse intervalo é a mesma sessão
@@ -45,8 +47,8 @@ def aplicar(c, atuais, cidade, agora=None, inicios=None, cegos=()):
             encerrar(c, antes.pop(k))      # coletor ficou desligado: a leitura velha termina onde parou, não emenda
         for k, s in atuais.items():
             velho = antes.get(k)
-            if not velho:      # reconectou ou trocou de aparelho no mesmo título: continua a sessão
-                volta = next((x for x, v in antes.items() if v["saiu"] and x not in atuais and agora - v["visto"] <= EMENDA
+            if not velho:      # reconectou ou trocou de aparelho no mesmo título: continua a sessão, se for no mesmo servidor
+                volta = next((x for x, v in antes.items() if v["saiu"] and x not in atuais and agora - v["visto"] <= EMENDA and vigia.marca(x) == vigia.marca(k)
                               and (v["dados"]["usuario"], v["dados"]["titulo"]) == (s["usuario"], s["titulo"])), None)
                 if volta:
                     velho = antes.pop(volta)
@@ -92,14 +94,14 @@ def anotar_conversao(c, chave, inicio, agora, s):
 
 
 def atualizar_contas(c, pedir=fontes.pedir, servidores=None):
-    """Quem tem conta agora, somando os servidores Plex. Lista vazia é leitura ruim: fica a anterior. Sem `pedir`, só Plex."""
+    """Quem tem conta agora, somando os servidores. Lista vazia é leitura ruim: fica a anterior. `pedir` = o Jellyfin lido direto."""
     gente, faltou = {u["Name"].casefold() for u in pedir("/Users")} if pedir else set(), False
     if pedir and not gente:
         return
-    for p in (plex.SERVIDORES if servidores is None else servidores).values():
+    for p in (rede.extras() if servidores is None else servidores).values():
         try:
             gente |= p.contas()
-        except plex.FALHA:
+        except vigia.FALHA:
             faltou = True      # sem a lista deste servidor, ninguém sai da lista
     with c:
         if gente and not faltou:
@@ -107,60 +109,35 @@ def atualizar_contas(c, pedir=fontes.pedir, servidores=None):
         c.executemany("insert or ignore into contas values(?)", [(x,) for x in gente])
 
 
-def do_jellyfin(pedir):
-    """Filmes e séries do Jellyfin, com o que alguém já abriu lá. Uns 15 s de leitura leve."""
-    r = pedir("/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields=DateCreated&EnableImages=true")["Items"]
-    if not r:
-        return []
-    vistos = set()
-    for u in pedir("/Users"):
-        if dados.eh_teste(u["Name"], ""):
-            continue
-        for f in ("IsPlayed", "IsResumable"):
-            vistos |= {i.get("SeriesId") or i["Id"] for i in pedir(
-                f"/Users/{u['Id']}/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Filters={f}"
-                "&EnableImages=false&EnableTotalRecordCount=false")["Items"]}
-    obras = []
-    for i in r:
-        if i["Type"] not in ("Movie", "Series"):
-            continue
-        nome = fontes.titulo(i) if i["Type"] == "Movie" else i["Name"]
-        quando = i.get("DateCreated")
-        quando = int(fontes.instante(quando)) if quando else None
-        obras.append((nome, i["Id"], i.get("ProductionYear"), i["Type"], int("Primary" in (i.get("ImageTags") or {})),
-                      int(bool(i.get("BackdropImageTags"))), quando, int(i["Id"] in vistos)))
-    return obras
-
-
 def origem():
     """De onde a biblioteca é lida. Mudou a configuração: vale ler de novo na hora."""
-    return json.dumps([conf.JELLYFIN, *(p.nome for p in plex.SERVIDORES.values())], ensure_ascii=False)
+    return json.dumps([conf.JELLYFIN, *(p.nome for p in rede.extras().values())], ensure_ascii=False)
 
 
 def atualizar_obras(c, pedir=fontes.pedir, servidores=None):
     """Biblioteca (capa, data de entrada) e o que alguém já abriu; roda fora do laço ao vivo. Fonte que falhou, veio vazia ou não foi pedida
-    fica com a cópia anterior. Devolve os servidores Plex que falharam. A fonte 0 é o Jellyfin; as outras, o número do servidor Plex."""
-    lidas, falhou = {0: do_jellyfin(pedir)} if pedir else {}, {}
-    for n, p in (plex.SERVIDORES if servidores is None else servidores).items():
+    fica com a cópia anterior. Devolve os servidores que falharam. Cada fonte é a marca do servidor; o primeiro Jellyfin não tem."""
+    extras = rede.extras()
+    lidas, falhou = {"": jelly.obras(pedir)} if pedir else {}, {}
+    for n, p in (extras if servidores is None else servidores).items():
         try:
             lidas[n] = p.biblioteca()
         except Exception as e:  # noqa: BLE001 — um servidor com defeito não segura os outros
-            erro(f"biblioteca do plex {n}", e)
+            erro(f"biblioteca do {p.etiqueta}", e)
             falhou[n] = p
     lidas = {n: l for n, l in lidas.items() if l}
     if not lidas:
         return falhou
-    todas = {*plex.SERVIDORES, *([0] if conf.JELLYFIN else [])}
-    guarda = todas - set(lidas) if dados.meta(c, "vistos_de") == origem() else {0} & todas - set(lidas)
+    todas = {*extras, *([""] if conf.JELLYFIN else [])}
+    guarda = todas - set(lidas) if dados.meta(c, "vistos_de") == origem() else {""} & todas - set(lidas)
     antes = [tuple(r) for r in c.execute("select nome,item,ano,tipo,capa,fundo,desde,visto from obras")]
     for r in antes:
-        n = int(r[1][1:].partition("-")[0]) if r[1][0] == "p" else 0
-        if n in guarda:
+        if (n := vigia.marca(r[1])) in guarda:
             lidas.setdefault(n, []).append(r)
     # a mesma obra em duas bibliotecas: vista em uma, vista nas duas; se faltou ler uma fonte, o visto de antes continua valendo
     obras, vistos = {}, {r[0] for r in antes if r[7]} if guarda else set()
-    for n in sorted(lidas):
-        for r in lidas[n]:
+    for n in dict.fromkeys(["", *extras, *lidas]):
+        for r in lidas.get(n, []):
             outra = obras.get(r[0])
             visto = int(bool(r[7] or r[0] in vistos or outra and outra[7]))
             obras[r[0]] = (*(outra if outra and n else r)[:7], visto)      # entre fontes, fica a primeira
@@ -192,7 +169,8 @@ def ao_vivo(c, agora=None, validade=60, com_teste=False):
                   "conversao": s.get("conversao"), "banda": s.get("banda"), "bandaDe": s.get("banda_de"),
                   "capa": item, "fundo": item if (o.get("fundo") if o.get("item") else s.get("tem_fundo")) else None})
     return {"agora": agora, "atraso": agora - lido if lido else None, "vivo": bool(lido) and agora - lido <= validade, "gente": r,
-            "cegas": json.loads(dados.meta(c, "cegas", "[]")), "carga": json.loads(dados.meta(c, "carga", "null")), "lugares": lugares.ao_vivo(c, agora, com_teste)}
+            "cegas": json.loads(dados.meta(c, "cegas", "[]")), "servidores": rede.lista(),
+            "carga": json.loads(dados.meta(c, "carga", "null")), "lugares": lugares.ao_vivo(c, agora, com_teste)}
 
 
 class Pulso:
@@ -225,21 +203,36 @@ def erro(onde, e):
     print(f"{time.strftime('%F %T')} {onde}: {type(e).__name__} {getattr(e, 'filename', None) or ''}".rstrip(), file=sys.stderr, flush=True)
 
 
+def abertos():
+    """Onde cada aplicativo aberto está, somando os Jellyfin e os Emby. O Plex só mostra quem está tocando."""
+    todos, r = rede.todos(), []
+    if not todos:
+        return fontes.abertos() if conf.JELLYFIN else []
+    for p in todos.values():
+        if p.tipo != "Plex":
+            try:
+                r += p.abertos()
+            except vigia.FALHA:
+                continue      # a linha dele já registra a queda
+    return r
+
+
 def manutencao(caminho, parar):
     """Histórico e lista de contas a cada minuto; biblioteca e vistos a cada 6 h. Fora do laço ao vivo para ele nunca esperar por isto."""
-    c, jellyfin = dados.abrir(caminho), fontes.pedir if conf.JELLYFIN else None
+    c, todos = dados.abrir(caminho), rede.todos()
+    jellyfin = fontes.pedir if conf.JELLYFIN and not todos else None      # com mais de um servidor, ele vai junto dos outros
     obras = float(dados.meta(c, "vistos_lido", 0)) if dados.meta(c, "vistos_de") == origem() else 0
-    abertos = tentou = 0
+    visto = tentou = 0
     falhou = {}
     while not parar.is_set():
         try:
             dados.importar(c)
-            atualizar_contas(c, jellyfin)
-            if jellyfin and time.time() - abertos > 1800:
-                mapa.abriram(c, fontes.abertos(), fontes.lugar)
-                abertos = time.time()
+            atualizar_contas(c, jellyfin, todos)
+            if time.time() - visto > 1800:
+                mapa.abriram(c, abertos(), fontes.lugar)
+                visto = time.time()
             if time.time() - obras > 6 * 3600:
-                falhou = atualizar_obras(c, jellyfin)
+                falhou = atualizar_obras(c, jellyfin, todos)
                 obras = tentou = time.time()
             elif falhou and time.time() - tentou > 1800:
                 falhou, tentou = atualizar_obras(c, None, falhou), time.time()
@@ -251,7 +244,8 @@ def manutencao(caminho, parar):
 def rodar(caminho=dados.BANCO, pulso=None, parar=None, enviar=None):
     """Laço ao vivo do servidor. Sem `enviar`, nenhum aviso é criado nem enviado."""
     pulso, parar = pulso or Pulso(), parar or threading.Event()
-    for p in plex.SERVIDORES.values():
+    todos = rede.todos().values()      # vazio = só um Jellyfin, lido direto aqui no laço
+    for p in todos:
         p.comecar(parar, lambda: RITMO_OLHANDO if pulso.olhando else RITMO, erro)
     threading.Thread(target=manutencao, args=(caminho, parar), daemon=True).start()
     if enviar:
@@ -263,12 +257,12 @@ def rodar(caminho=dados.BANCO, pulso=None, parar=None, enviar=None):
     while not parar.is_set():
         t = time.time()
         try:
-            atuais = {**(ler.jellyfin() if conf.JELLYFIN else {}), **(ler.nuvio() if conf.STREMIO else {})}
-            vistos = {p: p.recente() for p in plex.SERVIDORES.values()}
+            atuais = {} if todos else {**(ler.jellyfin() if conf.JELLYFIN else {}), **(ler.nuvio() if conf.STREMIO else {})}
+            vistos = {p: p.recente() for p in todos}
             for p, bom in vistos.items():
                 atuais.update(p.leitura[1] if bom else {})
             antes = {"": float(dados.meta(c, "lido", 0)), **{p.fonte: float(dados.meta(c, f"lido:{p.fonte}", 0)) for p, bom in vistos.items() if bom}}
-            aplicar(c, atuais, fontes.cidade, inicios=inicios_de_fora(), cegos=[p.fonte for p, bom in vistos.items() if not bom])
+            aplicar(c, atuais, fontes.cidade, inicios=inicios_de_fora(), cegos=[x for p, bom in vistos.items() if not bom for x in p.comecos])
             m = medir.ler()
             m["banda"] = sum(s["banda"] or 0 for s in atuais.values() if not s["pausado"])
             m["conversoes"] = sum(bool(s["conversao"]) for s in atuais.values())
@@ -290,7 +284,7 @@ def rodar(caminho=dados.BANCO, pulso=None, parar=None, enviar=None):
                     erro(nome, e)
             if enviar:
                 try:
-                    avisos.olhar(c, t, antes.pop(""), antes, [p.servico for p, bom in vistos.items() if not bom])
+                    avisos.olhar(c, t, antes.pop(""), antes, [x for p, bom in vistos.items() if not bom for x in p.servicos])
                 except Exception as e:  # noqa: BLE001 — aviso com defeito não atrapalha a tela
                     erro("avisos", e)
         pulso.bateu()

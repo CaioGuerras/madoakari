@@ -114,7 +114,7 @@ def fechada(c, v):
     """A linha do histórico para uma leitura de `agora` que acabou, ou None quando quem grava é o histórico importado.
     Com JSONL, só vale depois do corte: antes dele contaria em dobro. O Plex não passa por ele: aqui é o único registro."""
     corte = meta(c, "corte")
-    if JSONL and not v["chave"].startswith("px:") and (not corte or v["visto"] <= float(corte)):
+    if JSONL and v["chave"].startswith(("jf:", "st:")) and (not corte or v["visto"] <= float(corte)):
         return None
     d, fim = v["dados"], v["visto"]
     if v["chave"].startswith("px:") and d.get("pos") and not d.get("pausado") and d.get("pos_em", 0) > v["inicio"]:
@@ -122,13 +122,13 @@ def fechada(c, v):
     return registro(dict(d, minutos=round((fim - v["inicio"]) / 60)), v["inicio"], fim, "coletor", None, d["cidade"])
 
 
-def saindo(c, de, ate):
+def saindo(c, de, ate, servicos=None):
     """Quem parou há menos de 5 min: ainda pode voltar, então não está em `sessoes`, mas o dia já conta."""
     grafia, r = nomes(c), []
     for l in c.execute("select * from agora where saiu is not null order by inicio"):
         linha = fechada(c, dict(l, dados=json.loads(l["dados"])))
         s = linha and dict(zip(CAMPOS.split(","), linha), id=None)
-        if s and not s["teste"] and s["minutos"] >= MIN_TELA and s["fim"] > de and s["inicio"] < ate:
+        if s and not s["teste"] and s["minutos"] >= MIN_TELA and s["fim"] > de and s["inicio"] < ate and (not servicos or s["servico"] in servicos):
             r.append(dict(s, usuario=grafia.get(s["pessoa"], s["usuario"])))
     return r
 
@@ -179,21 +179,24 @@ def nomes(c):
     return {r["pessoa"]: r["usuario"] for r in c.execute("select pessoa, usuario, max(fim) from sessoes group by pessoa")}
 
 
-def moradores(c, infantis=False):
+def moradores(c, infantis=False, servicos=None):
     """As janelas do prédio: quem já assistiu e ainda tem conta. Quem saiu some da grade; o histórico dela continua.
 
     A conta infantil que o aplicativo cria ("Ana-kids", da Ana) só ganha janela enquanto alguém assiste nela."""
     vivas = {r[0] for r in c.execute("select pessoa from contas")}
-    ja = {r[0] for r in c.execute("select distinct pessoa from sessoes where teste=0 and minutos>=?", (MIN_TELA,))}
+    ja = {s["pessoa"] for s in buscar(c, servicos=servicos)}
     grade = {p: n for p, n in nomes(c).items() if p in ja and (p in vivas or not vivas)}
     return [n for p, n in grade.items() if infantis or not (INFANTIL and p.endswith(INFANTIL) and p.removesuffix(INFANTIL) in (vivas or grade))]
 
 
-def buscar(c, de=None, ate=None, pessoa=None, obra=None, minimo=MIN_TELA):
+def buscar(c, de=None, ate=None, pessoa=None, obra=None, minimo=MIN_TELA, servicos=None):
+    """`servicos`: só as sessões desses (um servidor pode ter mais de um: o primeiro Jellyfin e o Stremio que toca por ele)."""
     q, v = "select * from sessoes where teste=0 and minutos>=?", [minimo]
     for cond, valor in (("fim>?", de), ("inicio<?", ate), ("pessoa=?", pessoa and pessoa.casefold()), ("obra=?", obra)):
         if valor is not None:
             q, v = q + f" and {cond}", v + [valor]
+    if servicos:
+        q, v = q + f" and servico in ({','.join('?' * len(servicos))})", v + list(servicos)
     grafia = nomes(c)
     return [dict(r, usuario=grafia[r["pessoa"]]) for r in c.execute(q + " order by inicio, id", v)]
 
@@ -231,9 +234,9 @@ def capas(c):
     return {r["nome"]: dict(r) for r in c.execute("select * from obras")}
 
 
-def dia(c, data):
+def dia(c, data, servicos=None):
     de, ate = meia_noite(data), meia_noite(data + dt.timedelta(days=1))
-    s = sorted(buscar(c, de, ate) + saindo(c, de, ate), key=lambda x: x["inicio"])
+    s = sorted(buscar(c, de, ate, servicos=servicos) + saindo(c, de, ate, servicos), key=lambda x: x["inicio"])
     k = capas(c)
     minutos = sum((min(x["fim"], ate) - max(x["inicio"], de)) / 60 for x in s)
     maximo, quando = pico([dict(x, inicio=max(x["inicio"], de), fim=min(x["fim"], ate)) for x in s])
@@ -241,9 +244,9 @@ def dia(c, data):
             "minutos": round(minutos), "pessoas": len({x["pessoa"] for x in s}), "pico": maximo, "picoEm": quando}
 
 
-def historico(c, pessoa=None, obra=None, antes=None, limite=60, antes_id=0):
+def historico(c, pessoa=None, obra=None, antes=None, limite=60, antes_id=0, servicos=None):
     """`antes` e `antes_id` são o fim e o id da última linha mostrada: o cron grava várias sessões com o mesmo fim."""
-    k, todas = capas(c), buscar(c, pessoa=pessoa, obra=obra)
+    k, todas = capas(c), buscar(c, pessoa=pessoa, obra=obra, servicos=servicos)
     lista = [s for s in reversed(sorted(todas, key=lambda x: (x["fim"], x["id"]))) if not antes or (s["fim"], s["id"]) < (antes, antes_id)]
     return {"sessoes": [publico(s, k) for s in lista[:limite]], "temMais": len(lista) > limite,
             "total": len(todas), "minutos": sum(s["minutos"] for s in todas), "desde": todas[0]["inicio"] if todas else None,
@@ -267,12 +270,12 @@ def resumo(sessoes, campo, capas_=None):
     return sorted(r, key=lambda x: (-x["min"], x["nome"]))
 
 
-def numeros(c, dias=30, agora=None):
+def numeros(c, dias=30, agora=None, servicos=None):
     """Tudo do período [hoje-dias+1, agora]. Minutos partidos por hora do relógio, não jogados na hora do início."""
     agora = agora or int(time.time())
     hoje = dia_de(agora)
     de = meia_noite(hoje - dt.timedelta(days=dias - 1)) if dias else None
-    s = [x for x in buscar(c, de) if x["inicio"] < agora]
+    s = [x for x in buscar(c, de, servicos=servicos) if x["inicio"] < agora]
     if not s:
         return {"dias": [], "horas": [0] * 24, "semana": [[0] * 24 for _ in range(7)], "minutos": 0, "pessoas": [], "obras": [],
                 "pico": 0, "picoEm": None, "picoQuem": [], "sessoes": 0, "modos": {}}

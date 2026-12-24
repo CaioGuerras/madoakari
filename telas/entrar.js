@@ -7,8 +7,10 @@ const d64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")
 let convite = new URLSearchParams(location.hash.slice(1)).get("convite");
 if (convite) history.replaceState(null, "", "/"); // o convite não fica no histórico do navegador
 
+const noApp = /MadoakariApp\//.test(navigator.userAgent);
 function aparelho() {
   const u = navigator.userAgent;
+  if (noApp) return "Android, aplicativo";
   const so = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Windows/.test(u) ? "Windows" : /Mac/.test(u) ? "Mac" : /Linux/.test(u) ? "Linux" : "Aparelho";
   const nav = /Edg\//.test(u) ? "Edge" : /SamsungBrowser/.test(u) ? "Samsung Internet" : /Firefox\//.test(u) ? "Firefox" : /Chrome\//.test(u) ? "Chrome" : /Safari\//.test(u) ? "Safari" : "";
   return nav ? `${so}, ${nav}` : so;
@@ -39,10 +41,10 @@ const ERROS = { NotAllowedError: "Cancelado, ou este aparelho não tem passkey d
 
 const temPasskey = !!window.PublicKeyCredential;
 function modo() {
-  texto.hidden = !convite; forma.hidden = !!convite; botao.hidden = !temPasskey;
+  texto.hidden = !convite || !temPasskey; forma.hidden = !!convite && temPasskey; botao.hidden = !temPasskey;
   texto.textContent = "Convite para cadastrar este aparelho. A passkey fica guardada nele.";
   botao.textContent = convite ? "Cadastrar este aparelho" : "Entrar com a passkey";
-  if (convite && !temPasskey) recado("Este navegador não usa passkey. Abra no Chrome, Edge, Safari ou Firefox atualizado.");
+  if (convite && !temPasskey) recado(noApp ? "Neste aparelho o app não usa passkey. Entre com usuário e senha." : "Este navegador não usa passkey. Abra no Chrome, Edge, Safari ou Firefox atualizado, ou entre com usuário e senha.");
 }
 modo();
 /** um pedido por vez: trava os botões, mostra o que está acontecendo e abre o painel no fim */
@@ -62,6 +64,7 @@ async function tenta(espera, pedido, falhou) {
 }
 botao.addEventListener("click", () => tenta("Esperando a passkey…", () => convite ? cadastrar() : entrar(), (e) => {
   if (convite && e.name === "InvalidStateError") { convite = null; modo(); }
+  if (noApp) forma.hidden = false; // no app a passkey depende do Android; a senha entra sempre
 }));
 forma.addEventListener("submit", (ev) => {
   ev.preventDefault();

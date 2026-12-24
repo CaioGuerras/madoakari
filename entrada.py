@@ -137,11 +137,17 @@ def _desafio(tipo, dono=""):
     return b64u(s + _assina(s, tipo, dono))
 
 
+def _do_app():
+    """No app do Android a passkey pode vir com a impressão da chave que assinou o app, em vez do endereço. Vale só a do assetlinks.json."""
+    with open(f"{os.path.dirname(os.path.realpath(__file__))}/telas/.well-known/assetlinks.json") as f:
+        return {"android:apk-key-hash:" + b64u(bytes.fromhex(i.replace(":", ""))) for a in json.load(f) for i in a["target"]["sha256_cert_fingerprints"]}
+
+
 def _cliente(cdj, tipo, dono=""):
-    """Confere o que o navegador assinou: tipo, endereço e desafio. Devolve (bytes, desafio)."""
+    """Confere o que o navegador (ou o app) assinou: tipo, endereço e desafio. Devolve (bytes, desafio)."""
     cru = d64u(cdj)
     c = json.loads(cru)
-    if c.get("type") != tipo or c.get("origin") != conf.ORIGEM or c.get("crossOrigin"):
+    if c.get("type") != tipo or c.get("origin") not in {conf.ORIGEM, *_do_app()} or c.get("crossOrigin"):
         raise ValueError("endereço ou tipo errado")
     d = d64u(c.get("challenge", ""))
     if len(d) != 56 or not hmac.compare_digest(d[24:], _assina(d[:24], tipo, dono)) or struct.unpack(">Q", d[16:24])[0] < time.time():

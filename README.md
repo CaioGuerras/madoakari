@@ -10,10 +10,10 @@
   <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-ffd58a?labelColor=17264a" alt="Licença MIT">
   <img src="https://img.shields.io/badge/python-3.10%2B-ffd58a?labelColor=17264a" alt="Python 3.10 ou mais novo">
   <img src="https://img.shields.io/badge/depend%C3%AAncia-1%20(cryptography)-ffd58a?labelColor=17264a" alt="Uma dependência: cryptography">
-  <img src="https://img.shields.io/badge/servidores-Jellyfin%20%2B%20Plex-ffd58a?labelColor=17264a" alt="Jellyfin e Plex">
+  <img src="https://img.shields.io/badge/servidores-Jellyfin%20%2B%20Emby%20%2B%20Plex-ffd58a?labelColor=17264a" alt="Jellyfin, Emby e Plex">
 </p>
 
-**Veja, ao vivo, quem está assistindo no seu Jellyfin e no seu Plex, do computador ou do celular.**
+**Veja, ao vivo, quem está assistindo no seu Jellyfin, no seu Emby e no seu Plex, do computador ou do celular.**
 
 *Madoakari* (窓明かり) é a luz que sai de uma janela à noite. No painel, cada pessoa do seu servidor é uma janela de um
 prédio. Quando ela dá o play, a janela acende com a capa do filme.
@@ -46,6 +46,9 @@ Abra `http://localhost:8302`. Em uns 20 segundos, mais uma janela acende.
 O que cada pessoa vê, em qual aparelho, em que minuto está e a que horas termina. A ficha diz se o vídeo vai direto ou se
 o servidor está convertendo, e **por quê**. Dali mesmo você manda uma mensagem para a tela da pessoa ou encerra a sessão,
 sempre com confirmação.
+
+Tem mais de um servidor? Cada um vira um prédio da mesma rua, na mesma tela. Toque em um prédio para ver só o que é dele.
+Se um servidor cair, o prédio dele avisa e os outros continuam.
 
 ### Hoje
 
@@ -87,6 +90,8 @@ Processador, memória, banda estimada e conversões, com o gráfico de 24 horas 
 ### No celular
 
 Abra o painel no navegador do celular e use "Adicionar à tela inicial": ele vira um aplicativo.
+
+Prefere um APK? Há um [aplicativo para Android](#aplicativo-para-android).
 
 <p align="center">
   <img src="docs/imagens/celular-agora.webp" alt="Tela Agora no celular" width="31%">
@@ -152,6 +157,42 @@ O que muda no Plex:
 
 </details>
 
+<details>
+<summary><b>Tenho Emby</b> (junto com os outros ou sozinho)</summary>
+
+<br>
+
+No Emby, crie uma chave em Painel › Avançado › Chaves de API e guarde em `~/.config/madoakari/emby.chave`, do mesmo jeito.
+Depois, no `config.json`:
+
+```json
+"emby": [
+  { "nome": "Emby", "endereco": "http://127.0.0.1:8096", "segredo": "~/.config/madoakari/emby.chave" }
+]
+```
+
+Só tem Emby? Troque também `"jellyfin": { … }` por `"jellyfin": false`. O painel não precisa do Emby Premiere.
+
+</details>
+
+<details>
+<summary><b>Tenho mais de um servidor</b></summary>
+
+<br>
+
+`jellyfin` também aceita uma lista. `emby` e `plex` já são listas: é só pôr mais um item. O `nome` é o que aparece na tela.
+
+```json
+"jellyfin": [
+  { "nome": "Casa", "endereco": "http://127.0.0.1:8096", "segredo": "~/.config/madoakari/jellyfin.chave" },
+  { "nome": "Praia", "endereco": "http://192.168.1.20:8096", "segredo": "~/.config/madoakari/jellyfin2.chave" }
+]
+```
+
+Cada servidor tem a sua chave, no seu arquivo. A tela Servidor mede só a máquina do primeiro.
+
+</details>
+
 **3. Confira e ligue**
 
 ```bash
@@ -208,6 +249,38 @@ de todo mundo por um tempo.
 
 </details>
 
+### Aplicativo para Android
+
+O APK está em [Releases](https://github.com/CaioGuerras/madoakari/releases). Ele pede Android 9 ou mais novo. Na primeira
+vez, digite o endereço do **seu** painel, o mesmo que você pôs em `origem`: o aplicativo não traz nenhum endereço pronto e
+não fala com mais ninguém. Para trocar depois, vá em Ajustes › Aplicativo.
+
+- Dentro da sua rede ele aceita `http`. Fora dela, só `https`.
+- Entre com usuário e senha. A passkey também aparece quando o Android do aparelho permite.
+- Os avisos continuam no Telegram: o aplicativo não manda notificação.
+
+<details>
+<summary>Conferir a assinatura ou montar o seu</summary>
+
+<br>
+
+O certificado do APK tem esta impressão SHA-256:
+
+```
+35:4D:67:B8:12:A3:56:A7:B8:78:96:F8:99:41:6B:A9:32:B0:C0:4D:94:45:F2:16:C4:52:B7:F1:07:5F:D4:56
+```
+
+O código está em [`android/`](android). Para montar, com o Android SDK e o Gradle instalados:
+
+```bash
+cd android && gradle assembleRelease
+```
+
+Se você assinar com a sua chave, troque a impressão em `telas/.well-known/assetlinks.json`. Sem isso, a passkey não abre no
+aplicativo.
+
+</details>
+
 ### Docker
 
 O repositório traz um `Dockerfile` e um `compose.exemplo.yml`:
@@ -235,7 +308,8 @@ Só `nome`, `origem` e `porta` são obrigatórios. O resto tem um padrão que fu
 | `pasta` | Onde ficam o histórico e os logins. |
 | `fuso` | O fuso das telas, no formato `America/Sao_Paulo`. |
 | `dono` | A sua conta no servidor. Ela já nasce fora dos avisos. |
-| `jellyfin` | `endereco` e `segredo` (o arquivo da chave), ou `false`. |
+| `jellyfin` | `endereco` e `segredo` (o arquivo da chave), uma lista deles, ou `false`. |
+| `emby` | Lista de servidores Emby, cada um com `nome`, `endereco` e `segredo`. |
 | `plex` | Lista de servidores Plex, cada um com `nome`, `endereco` e `segredo`. |
 | `cidades` | Base de cidades em `.mmdb`. Sem ela, a cidade aparece como "não informada". |
 | `vps` | IP da máquina que repassa o seu servidor, para ela não virar a cidade de ninguém. |
@@ -265,6 +339,7 @@ formato MMDB, rode `pip install maxminddb` e ponha o caminho do arquivo em `cida
 ```mermaid
 flowchart LR
   J[Jellyfin] -- sessões --> C[Coletor]
+  E[Emby] -- sessões --> C
   P[Plex] -- sessões --> C
   C --> B[(assistindo.db)]
   C -- ao vivo --> S[Servidor web]
@@ -291,25 +366,24 @@ Achou uma falha? Veja o [SECURITY.md](SECURITY.md).
 
 ## Quando escolher outro
 
-Há projetos muito bons, e um deles pode servir melhor para você. Conferido nas páginas de cada um em 23/12/2026:
+Há projetos muito bons, e um deles pode servir melhor para você. Conferido nas páginas de cada um em 24/12/2026:
 
 | Projeto | Escolha se |
 |---|---|
-| [Tracearr](https://github.com/connorgallopo/Tracearr) | Você usa Emby, quer regras contra conta compartilhada ou avisos em muitos canais. Pede TimescaleDB e Redis. |
+| [Tracearr](https://github.com/connorgallopo/Tracearr) | Você quer regras contra conta compartilhada ou avisos em muitos canais. Pede TimescaleDB e Redis. |
 | [Streamystats](https://github.com/fredrikburmester/streamystats) | Você só tem Jellyfin e quer estatísticas em mais de um servidor. Pede PostgreSQL. |
 | [Tautulli](https://github.com/Tautulli/Tautulli) | Você só tem Plex e quer avisos do seu jeito. |
 | [JellyWatch](https://jellywatch.app/) | Você prefere um aplicativo de Android, com widgets. |
 
-O Madoakari é para quem quer pouco para manter: um programa em Python, um arquivo de banco, Jellyfin e Plex na mesma
-tela, em português.
+O Madoakari é para quem quer pouco para manter: um programa em Python, um arquivo de banco, Jellyfin, Emby e Plex na
+mesma tela, em português.
 
-**O que ele ainda não faz:** Emby, mais de um Jellyfin na mesma tela, avisos fora do Telegram e outros idiomas na
-interface.
+**O que ele ainda não faz:** avisos fora do Telegram e outros idiomas na interface.
 
 ## Perguntas frequentes
 
 <details>
-<summary>Preciso de Plex Pass ou de plugin no Jellyfin?</summary>
+<summary>Preciso de Plex Pass, de Emby Premiere ou de plugin no Jellyfin?</summary>
 
 <br>
 
@@ -322,7 +396,7 @@ Não. O Plex Pass só faz falta para encerrar uma sessão do Plex pelo painel.
 
 <br>
 
-Em parte. A tela "Nunca vistos" usa o que o Jellyfin e o Plex já marcaram como visto. Histórico, números e mapa contam a
+Em parte. A tela "Nunca vistos" usa o que os servidores já marcaram como visto. Histórico, números e mapa contam a
 partir do dia em que você liga o painel.
 
 </details>
@@ -332,7 +406,7 @@ partir do dia em que você liga o painel.
 
 <br>
 
-Ela lê os processos da máquina em que o painel roda. Se o Jellyfin está em outra máquina, ou se o painel está em um
+Ela lê os processos da máquina em que o painel roda e, com vários servidores, mede só o primeiro. Se o Jellyfin está em outra máquina, ou se o painel está em um
 contêiner sem `pid: host`, não há o que medir. As outras telas continuam normais.
 
 </details>
@@ -353,7 +427,7 @@ testado em Linux.
 PAINEL_CONFIG=testes/config.json python3 -m unittest discover -s testes -p 'test_*.py'
 ```
 
-Os testes não precisam de servidor: usam um Jellyfin e um Plex de mentira. Quer ajudar? Leia o
+Os testes não precisam de servidor: usam servidores de mentira. Quer ajudar? Leia o
 [CONTRIBUTING.md](CONTRIBUTING.md). Este projeto é escrito com ajuda de IA, e contribuição feita assim é bem-vinda,
 desde que você entenda e teste o que mandou.
 
@@ -364,7 +438,7 @@ desde que você entenda e teste o que mandou.
 - Letra das telas: [Manrope](https://github.com/googlefonts/manrope), [SIL OFL 1.1](telas/fontes/OFL.txt).
 - Os caracteres 窓明かり da capa foram desenhados a partir da WenQuanYi Micro Hei, Apache 2.0.
 
-Jellyfin, Plex e Telegram são marcas dos seus donos. Este projeto não tem ligação com eles.
+Jellyfin, Emby, Plex, Android e Telegram são marcas dos seus donos. Este projeto não tem ligação com eles.
 
 ## Licença
 

@@ -7,6 +7,7 @@ import math
 import time
 
 import dados
+import vigia
 
 LONGE = 60           # km: cidades vizinhas (Goiânia e Aparecida, Niterói e Rio) não são sinal de nada
 FIRME = 600          # s tocando juntos: o Jellyfin segura por até 5 min a sessão de quem saiu, e ninguém anda 60 km em 10 min
@@ -23,18 +24,18 @@ def km(a, b):
 
 def separados(atuais, lugar):
     """{(pessoa, teste): (usuario, [ponto])} de quem está tocando em dois lugares longe um do outro nesta leitura."""
-    gente = {}
-    for s in atuais.values():
+    gente = {}      # por pessoa e por servidor: o mesmo nome em dois servidores pode ser gente diferente
+    for k, s in atuais.items():
         if s["pausado"]:
             continue
         cidade, onde = lugar(s.get("ip"))
         if onde:
-            gente.setdefault((s["usuario"].casefold(), dados.eh_teste(s["usuario"], s["app"])), []).append((s, cidade, onde))
+            gente.setdefault((s["usuario"].casefold(), dados.eh_teste(s["usuario"], s["app"]), vigia.marca(k)), []).append((s, cidade, onde))
     r = {}
-    for quem, l in gente.items():
+    for (*quem, _), l in gente.items():
         longe = [(s, cidade) for s, cidade, onde in l if any(km(onde, o) >= LONGE for _, _, o in l)]
         if longe:
-            r[quem] = (longe[0][0]["usuario"], [ponto(s, cidade) for s, cidade in longe])
+            r.setdefault(tuple(quem), (longe[0][0]["usuario"], []))[1].extend(ponto(s, cidade) for s, cidade in longe)
     return r
 
 

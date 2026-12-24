@@ -3,33 +3,21 @@
 O Plex é lido pela rede, por uma linha própria para cada servidor: um que não responde nunca atrasa nem apaga os outros. A chave do
 servidor fica num arquivo só do dono (0600) e vai apenas no cabeçalho, nunca em endereço, erro ou registro. O Plex diz o que está
 convertendo, mas não o porquê: aqui os "motivos" são o que mudou no arquivo."""
-import http.client
 import json
 import os
 import re
-import threading
 import time
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote, urlencode
 
 import conf
 import fontes
+from vigia import FALHA, Recusou, Vigia, batizar
 
-VALE = 30            # s: leitura mais velha que isto = servidor sem resposta
 LEMBRA = 6 * 3600    # s com a ficha de um título na memória
-TETO = 16 << 20      # bytes por resposta
 TIPOS = {"movie": "Movie", "episode": "Episode"}      # música e foto ficam de fora
 CODEC = {"dca": "dts", "vobsub": "dvdsub", "srt": "subrip", "pgs": "pgssub"}
 COR = {"smpte2084": "HDR10", "arib-std-b67": "HLG", "bt709": "SDR"}
 BASE_DV = {1: "WithHDR10", 2: "WithSDR", 4: "WithHLG", 6: "WithHDR10"}
-
-
-class Recusou(RuntimeError):
-    def __init__(self, codigo):
-        super().__init__(f"plex respondeu {codigo}")
-        self.codigo = codigo
-
-
-FALHA = (OSError, http.client.HTTPException, ValueError, Recusou)
 
 
 def sim(x):
@@ -111,32 +99,16 @@ def mudou(conv, arq, ts):
     return r
 
 
-class Plex:
+class Plex(Vigia):
     def __init__(self, n, nome, endereco, segredo):
-        u = urlsplit(endereco)
-        if u.scheme not in ("http", "https") or not u.hostname:
-            raise ValueError("endereço do Plex")
-        self.n, self.nome, self.fonte = n, nome, f"px:{n}:"
-        self.casa, self.seguro, self.raiz = (u.hostname, u.port or (443 if u.scheme == "https" else 32400)), u.scheme == "https", u.path.rstrip("/")
-        self.segredo, self.servico = os.path.expanduser(segredo), "Plex"
-        self.leitura, self.nasceu, self.fichas, self.passe, self.nomes = (0, {}), time.time(), {}, (0, False), (0, {})
-        self.rotulo = nome if "plex" in nome.casefold() else f"Plex {nome}"
-        self.chave_ruim = False      # a última leitura falhou por causa da chave, não por queda
+        super().__init__(n, nome, endereco)
+        self.fonte, self.segredo = f"px:{n}:", os.path.expanduser(segredo)
+        self.fichas, self.passe, self.nomes = {}, (0, False), (0, {})
 
     def pedir(self, metodo, caminho, prazo=10):
-        """(tipo, corpo). Não segue desvio: a chave só vai ao endereço da configuração."""
-        chave = conf.segredo(self.segredo)
-        c = (http.client.HTTPSConnection if self.seguro else http.client.HTTPConnection)(*self.casa, timeout=prazo)
-        try:
-            c.request(metodo, self.raiz + caminho, headers={"X-Plex-Token": chave, "Accept": "application/json", "X-Plex-Product": conf.NOME,
-                                                            "X-Plex-Client-Identifier": conf.NOME.casefold()})
-            r = c.getresponse()
-            corpo = r.read(TETO + 1)
-        finally:
-            c.close()
-        if r.status // 100 != 2 or len(corpo) > TETO:
-            raise Recusou(r.status)
-        return r.getheader("Content-Type") or "", corpo
+        """(tipo, corpo)."""
+        return self.ligar(metodo, caminho, {"X-Plex-Token": conf.segredo(self.segredo), "Accept": "application/json", "X-Plex-Product": conf.NOME,
+                                            "X-Plex-Client-Identifier": conf.NOME.casefold()}, prazo=prazo)
 
     def ler(self, caminho, prazo=10):
         r = json.loads(self.pedir("GET", caminho, prazo)[1])
@@ -294,51 +266,10 @@ class Plex:
     def encerrar(self, sessao, motivo):
         self.pedir("POST", "/status/sessions/terminate?" + urlencode({"sessionId": sessao, **({"reason": motivo} if motivo else {})}, quote_via=quote))
 
-    def atualizar(self):
-        t = time.time()
-        novas = self.sessoes()
-        if t >= self.leitura[0]:
-            self.leitura = (t, novas)
-
-    def recente(self, agora=None):
-        return (agora or time.time()) - self.leitura[0] <= VALE
-
-    def calado(self, agora=None):
-        """Desde quando não responde, para a tela. None = está bem, ou o painel acabou de ligar."""
-        desde = max(self.leitura[0], self.nasceu)
-        return {"nome": self.nome, "desde": int(desde), **({"chave": True} if self.chave_ruim else {})} if (agora or time.time()) - desde > VALE else None
-
-    def vigiar(self, parar, ritmo, erro):
-        ultimo = None
-        while not parar.is_set():
-            t = time.time()
-            try:
-                self.atualizar()
-                ultimo, self.chave_ruim = None, False
-            except Exception as e:  # noqa: BLE001 — servidor fora do ar: a tela avisa e a próxima volta tenta de novo
-                if type(e) is not ultimo:      # um registro por tipo de falha, não um a cada 10 s
-                    erro(f"plex {self.n}", e)
-                self.chave_ruim = isinstance(e, (conf.SemChave, FileNotFoundError, PermissionError)) or isinstance(e, Recusou) and e.codigo in (401, 403)
-                ultimo = type(e)
-            while not parar.wait(1) and time.time() - t < ritmo():
-                pass
-
-    def comecar(self, parar, ritmo, erro):
-        self.nasceu = time.time()
-        threading.Thread(target=self.vigiar, args=(parar, ritmo, erro), daemon=True).start()
-
 
 def abrir(lista_):
-    r = {n: Plex(n, x.get("nome") or f"Plex {n}", x["endereco"], x["segredo"]) for n, x in enumerate(lista_, 1)}
-    for p in r.values():
-        p.servico = "Plex" if len(r) == 1 else p.rotulo
-    return r
+    r = batizar([Plex(n, x.get("nome") or f"Plex {n}", x["endereco"], x["segredo"]) for n, x in enumerate(lista_, 1)])
+    return {p.n: p for p in r}
 
 
 SERVIDORES = abrir(conf.PLEX)
-
-
-def de(chave):
-    """O servidor de uma chave `px:<n>:…` ou de uma imagem `p<n>-…`. None = não é daqui."""
-    m = re.match(r"(?:px:(\d{1,2}):|p(\d{1,2})-)", chave if isinstance(chave, str) else "")
-    return SERVIDORES.get(int(m[1] or m[2])) if m else None
