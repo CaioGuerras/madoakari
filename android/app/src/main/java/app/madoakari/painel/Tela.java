@@ -225,6 +225,7 @@ public final class Tela extends Activity {
 
         @Override
         public void onPageCommitVisible(WebView v, String url) {
+            CookieManager.getInstance().flush();      // entrar recarrega a página: o login vai para o disco já, sem esperar o WebView
             if (v == painel && !caiu && !pronto) mostrarPainel();
         }
 

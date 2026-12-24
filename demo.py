@@ -106,7 +106,7 @@ def preparar(pasta, porta=8302, fuso="America/Sao_Paulo"):
 
 
 def _no_meio(c, chave, quem, titulo, inicio, agora):
-    c.execute("insert into agora values(?,?,?,null,?)", (chave, int(inicio), agora, json.dumps({"usuario": quem, "titulo": titulo}, ensure_ascii=False)))
+    c.execute("insert into agora values(?,?,?,null,?)", (chave, int(inicio), agora, json.dumps({"usuario": quem, "titulo": titulo, "app": ""}, ensure_ascii=False)))
 
 
 if __name__ == "__main__":

@@ -44,6 +44,7 @@ function modo() {
   texto.hidden = !convite || !temPasskey; forma.hidden = !!convite && temPasskey; botao.hidden = !temPasskey;
   texto.textContent = "Convite para cadastrar este aparelho. A passkey fica guardada nele.";
   botao.textContent = convite ? "Cadastrar este aparelho" : "Entrar com a passkey";
+  forma.querySelector("p").textContent = temPasskey ? "Ou com usuário e senha:" : "Entre com usuário e senha:";
   if (convite && !temPasskey) recado(noApp ? "Neste aparelho o app não usa passkey. Entre com usuário e senha." : "Este navegador não usa passkey. Abra no Chrome, Edge, Safari ou Firefox atualizado, ou entre com usuário e senha.");
 }
 modo();
