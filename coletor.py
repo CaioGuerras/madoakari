@@ -76,16 +76,9 @@ def aplicar(c, atuais, cidade, agora=None, inicios=None, cegos=()):
 
 
 def encerrar(c, v):
-    """Com histórico importado (JSONL), só grava depois do corte: antes dele quem grava é o outro, e contaria em dobro.
-    O Plex não passa por ele: aqui é o único registro."""
-    corte = dados.meta(c, "corte")
-    if dados.JSONL and not v["chave"].startswith("px:") and (not corte or v["visto"] <= float(corte)):
-        return
-    d, fim = v["dados"], v["visto"]
-    if v["chave"].startswith("px:") and d.get("pos") and not d.get("pausado") and d.get("pos_em", 0) > v["inicio"]:
-        fim = min(fim, d["pos_em"])      # aparelho que cai fica até 3 min na lista do Plex, "tocando" sem sair do lugar
-    d = dict(d, minutos=round((fim - v["inicio"]) / 60))
-    c.execute(dados.GRAVAR, dados.registro(d, v["inicio"], fim, "coletor", None, d["cidade"]))
+    linha = dados.fechada(c, v)
+    if linha:
+        c.execute(dados.GRAVAR, linha)
 
 
 def anotar_conversao(c, chave, inicio, agora, s):
@@ -131,7 +124,7 @@ def do_jellyfin(pedir):
     for i in r:
         if i["Type"] not in ("Movie", "Series"):
             continue
-        nome = i["Name"] + (f" ({i['ProductionYear']})" if i["Type"] == "Movie" and i.get("ProductionYear") else "")
+        nome = fontes.titulo(i) if i["Type"] == "Movie" else i["Name"]
         quando = i.get("DateCreated")
         quando = int(fontes.instante(quando)) if quando else None
         obras.append((nome, i["Id"], i.get("ProductionYear"), i["Type"], int("Primary" in (i.get("ImageTags") or {})),

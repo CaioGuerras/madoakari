@@ -55,7 +55,7 @@ def lista(x):
 
 def obra(titulo, ano=None):
     """O nome da obra como o histórico guarda."""
-    return f"{titulo} ({ano})" if ano else titulo
+    return fontes.titulo({"Name": titulo, "ProductionYear": ano}) if ano else titulo
 
 
 def escolhido(l):

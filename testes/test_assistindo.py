@@ -114,6 +114,14 @@ class Importacao(Base):
         self.assertEqual(dados.separar("One Piece S01E1001 · X · Y"), ("One Piece", "S01E1001", "X · Y"))
         self.assertEqual(dados.separar("Duna (2021)"), ("Duna (2021)", "", ""))
 
+    def test_ano_que_ja_esta_no_nome_nao_repete(self):
+        for nome, ano, sai in (("Duna (2021)", 2021, "Duna (2021)"), ("Duna", 2021, "Duna (2021)"), ("Duna", None, "Duna"),
+                               ("Duna (1984)", 2021, "Duna (1984) (2021)"), ("2012", 2012, "2012 (2012)")):
+            self.assertEqual(fontes.titulo({"Name": nome, "ProductionYear": ano}), sai)
+        # o registro antigo já gravou o ano dobrado
+        self.assertEqual(dados.separar("Duna (2021) (2021)"), ("Duna (2021)", "", ""))
+        self.assertEqual(dados.separar("Fallout (2024) (2024) S01E02 · X"), ("Fallout (2024)", "S01E02", "X"))
+
     def test_teste_guardado_e_escondido(self):
         f = "2026-12-22T14:00:00-03:00"
         self.escrever(linha(f, 10, "conta-teste"), linha(f, 10, "Elisa", app="App · sdk_gphone"), linha(f, 10))
@@ -358,6 +366,25 @@ class AoVivo(Base):
         self.assertEqual(self.ler({"jf:1": S}, 9000), (["jf:1"], []))
         self.assertEqual(self.gente(9000)[0]["inicio"], 9000)
 
+    def test_quem_acabou_de_parar_continua_no_dia(self):
+        hoje = lambda: [(s["quem"], s["min"]) for s in dados.dia(self.c, dados.dia_de(1000))["sessoes"]]
+        self.trocar(dados, JSONL=None)
+        for t in (1000, 1290, 1580):
+            self.ler({"jf:1": S}, t)
+        self.assertEqual(hoje(), [])                                   # tocando: quem mostra é a leitura ao vivo
+        self.ler({}, 1590)
+        self.assertEqual(hoje(), [(S["usuario"], 10)])                 # parou: conta já, não 5 min depois
+        self.assertEqual(self.soma()[0], 0)
+        self.ler({"jf:2": S}, 1700)
+        self.assertEqual(hoje(), [])                                   # voltou: é a mesma sessão, ao vivo outra vez
+        self.ler({}, 1710)
+        self.ler({}, 2100)
+        self.assertEqual(hoje(), [(S["usuario"], 12)])                 # gravada uma vez só
+        self.ler({"jf:9": dict(S, usuario=sorted(dados.CONTAS_TESTE)[0])}, 3000)
+        self.ler({"jf:9": dict(S, usuario=sorted(dados.CONTAS_TESTE)[0])}, 3200)
+        self.ler({}, 3210)
+        self.assertEqual(len(hoje()), 1)                               # conta de teste fica fora
+
     def test_inicio_vem_do_cron(self):
         self.ler({"jf:1": S}, 1000, inicios={"jf:1": 400.5})
         self.assertEqual(self.gente(1000)[0]["inicio"], 400)
@@ -435,7 +462,8 @@ class Completo(Base):
         id_ = lambda n: f"{n:032x}"
         obra = lambda n, nome, tipo, **k: {"Id": id_(n), "Name": nome, "Type": tipo, "DateCreated": f"2026-12-0{n}T10:00:00.0000000Z", "ProductionYear": 2020, **k}
         bib = [obra(1, "Visto", "Movie"), obra(2, "Nunca", "Movie", ImageTags={"Primary": "x"}), obra(3, "Série aberta", "Series"),
-               obra(4, "Série parada", "Series"), obra(5, "Coleção", "BoxSet"), obra(6, "Duas pastas", "Movie"), {**obra(7, "Duas pastas", "Movie")}]
+               obra(4, "Série parada", "Series"), obra(5, "Coleção", "BoxSet"), obra(6, "Duas pastas", "Movie"), {**obra(7, "Duas pastas", "Movie")},
+               obra(8, "Sem ficha (2020)", "Movie")]
         def pedir(p):
             if p == "/Users":
                 return [{"Id": "u1", "Name": "Olga"}, {"Id": "u2", "Name": "conta-teste"}]
@@ -446,10 +474,10 @@ class Completo(Base):
             return {"Items": [{"Id": id_(1)}, {"Id": id_(6)}] if p.startswith("/Users/") else bib}
         coletor.atualizar_obras(self.c, pedir)
         r = dados.nunca_vistos(self.c)
-        self.assertEqual([(o["nome"], o["tipo"], bool(o["capa"])) for o in r["obras"]], [("Série parada", "série", False), ("Nunca (2020)", "filme", True)])
-        self.assertEqual((r["filmes"], r["series"]), (3, 2), "o total da biblioteca, para dizer quantos de quantos")
+        self.assertEqual([(o["nome"], o["tipo"], bool(o["capa"])) for o in r["obras"]], [("Sem ficha (2020)", "filme", False), ("Série parada", "série", False), ("Nunca (2020)", "filme", True)])
+        self.assertEqual((r["filmes"], r["series"]), (4, 2), "o total da biblioteca, para dizer quantos de quantos")
         coletor.atualizar_obras(self.c, lambda p: {"Items": []})
-        self.assertEqual(len(dados.nunca_vistos(self.c)["obras"]), 2, "leitura vazia não apaga a cópia boa")
+        self.assertEqual(len(dados.nunca_vistos(self.c)["obras"]), 3, "leitura vazia não apaga a cópia boa")
 
     def test_segunda_versao_do_filme_usa_leitura_com_conta(self):
         a, b, u = "a" * 32, "b" * 32, "c" * 32
@@ -473,6 +501,14 @@ class Completo(Base):
         self.assertEqual(len(k["motivos"]), 2)
         self.assertIn("MotivoNovo", " ".join(k["motivos"]), "motivo que não conhecemos aparece como veio")
         self.assertEqual(fontes.modo(None), "direto")
+
+    def test_motivo_nao_acusa_a_faixa_que_passou_sem_mudanca(self):
+        r = ["VideoCodecNotSupported", "AudioCodecNotSupported", "SubtitleCodecNotSupported"]
+        fica = lambda v, a: " ".join(fontes.conversao({"IsVideoDirect": v, "IsAudioDirect": a, "TranscodeReasons": r}, fontes.descrever({}))["motivos"])
+        self.assertNotIn("não abre áudio", fica(False, True))
+        self.assertIn("não abre vídeo", fica(False, True))
+        self.assertNotIn("não abre vídeo", fica(True, False))
+        self.assertIn("não abre áudio", fica(True, False))
 
 
 class Carga(Base):

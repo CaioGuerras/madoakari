@@ -145,7 +145,7 @@ async function numeros(q) {
   const d = await C.api("numeros", { dias: q.dias || 30 }), conv = d.sessoes - (d.modos.direto || 0), forte = d.horas.indexOf(Math.max(...d.horas));
   const cab = h("div.cab", null, h("h1", null, "Números"), C.periodos(q));
   if (!d.sessoes) return [cab, h("p.soma", null, "Ninguém assistiu neste período.")];
-  return [cab, h("section.cidade", null, h("h3", null, `${C.dur(d.minutos)} assistidas, dia a dia`), C.colunas(d.dias, "torres")), C.tabela(d),
+  return [cab, h("section.cidade", null, h("h3", null, `${C.dur(d.minutos)} no período, dia a dia`), C.colunas(d.dias, "torres")), C.tabela(d),
     h("div.duas", null, h("dl.fatos", null, [["Mais gente ao mesmo tempo", d.pico, d.picoEm ? `${C.diaLongo(d.picoEm)}, ${C.hora(d.picoEm)}: ${C.lista(d.picoQuem)}` : ""],
       ["Hora mais cheia", `${forte}h`, `entre ${forte}h e ${forte + 1}h`],
       ["Com conversão", `${Math.round(100 * conv / d.sessoes)}%`, `${C.n(conv)} de ${C.plural(d.sessoes, "sessão", "sessões")}`]].map(([k, v, x]) => h("div", null, h("dt", null, k), h("dd", null, h("b", null, v), h("span", null, x))))),

@@ -96,7 +96,8 @@ def aceita(s):
 def titulo(it):
     if it.get("Type") == "Episode":
         return f"{it.get('SeriesName')} S{it.get('ParentIndexNumber') or 0:02d}E{it.get('IndexNumber') or 0:02d} · {it.get('Name')}"
-    return f"{it.get('Name')}" + (f" ({it['ProductionYear']})" if it.get("ProductionYear") else "")
+    nome, ano = f"{it.get('Name')}", f" ({it['ProductionYear']})" if it.get("ProductionYear") else ""
+    return nome if ano and nome.endswith(ano) else nome + ano      # sem ficha na internet, o nome é o do arquivo e já traz o ano
 
 
 def resolucao(w, h):
@@ -150,8 +151,10 @@ def conversao(ti, arq):
              "h": v.get("hdr") or "HDR"}
     fps, orig = ti.get("Framerate"), v.get("fps")
     acel = ti.get("HardwareAccelerationType")
+    # o Jellyfin lista por que não tocou direto; a faixa que seguiu sem mudança não é culpa de ninguém
+    ilesos = {m for m, direto in (("VideoCodecNotSupported", "IsVideoDirect"), ("AudioCodecNotSupported", "IsAudioDirect")) if ti.get(direto)}
     return {"video": not ti.get("IsVideoDirect"), "audio": not ti.get("IsAudioDirect"),
-            "motivos": list(dict.fromkeys(MOTIVOS.get(m, m).format(**texto) for m in ti.get("TranscodeReasons") or [])),
+            "motivos": list(dict.fromkeys(MOTIVOS.get(m, m).format(**texto) for m in ti.get("TranscodeReasons") or [] if m not in ilesos)),
             "conteiner": (ti.get("Container") or "").upper() or None, "vcodec": codec(ti.get("VideoCodec")),
             "acodec": codec(ti.get("AudioCodec")), "canais": canais(ti.get("AudioChannels")),
             "res": resolucao(ti.get("Width"), ti.get("Height")), "bitrate": None if ti.get("IsVideoDirect") else ti.get("Bitrate"), "fps": fps,

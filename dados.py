@@ -86,7 +86,8 @@ def gravar_meta(c, chave, valor):
 def separar(titulo):
     """'Obra S01E02 · Nome' -> (obra, 'S01E02', nome); filme -> (titulo, '', '')."""
     m = re.match(r"(.*?) (S\d{2,}E\d{2,})(?: · (.*))?$", titulo, re.S)
-    return (m.group(1), m.group(2), m.group(3) or "") if m else (titulo, "", "")
+    obra, ep, nome = (m.group(1), m.group(2), m.group(3) or "") if m else (titulo, "", "")
+    return re.sub(r"( \(\d{4}\))\1$", r"\1", obra), ep, nome      # o registro antigo repetia o ano
 
 
 def cidade_curta(t):
@@ -105,8 +106,31 @@ def registro(d, inicio, fim, origem, linha=None, cidade=None):
             obra, ep, nome, app, aparelho, d.get("modo"), int(eh_teste(d["usuario"], d.get("app"))), cidade)
 
 
-GRAVAR = ("insert into sessoes(origem,linha,inicio,fim,minutos,servico,pessoa,usuario,obra,episodio,nome_ep,app,aparelho,"
-          "modo,teste,cidade) values(" + ",".join("?" * 16) + ")")
+CAMPOS = "origem,linha,inicio,fim,minutos,servico,pessoa,usuario,obra,episodio,nome_ep,app,aparelho,modo,teste,cidade"
+GRAVAR = f"insert into sessoes({CAMPOS}) values(" + ",".join("?" * 16) + ")"
+
+
+def fechada(c, v):
+    """A linha do histórico para uma leitura de `agora` que acabou, ou None quando quem grava é o histórico importado.
+    Com JSONL, só vale depois do corte: antes dele contaria em dobro. O Plex não passa por ele: aqui é o único registro."""
+    corte = meta(c, "corte")
+    if JSONL and not v["chave"].startswith("px:") and (not corte or v["visto"] <= float(corte)):
+        return None
+    d, fim = v["dados"], v["visto"]
+    if v["chave"].startswith("px:") and d.get("pos") and not d.get("pausado") and d.get("pos_em", 0) > v["inicio"]:
+        fim = min(fim, d["pos_em"])      # aparelho que cai fica até 3 min na lista do Plex, "tocando" sem sair do lugar
+    return registro(dict(d, minutos=round((fim - v["inicio"]) / 60)), v["inicio"], fim, "coletor", None, d["cidade"])
+
+
+def saindo(c, de, ate):
+    """Quem parou há menos de 5 min: ainda pode voltar, então não está em `sessoes`, mas o dia já conta."""
+    grafia, r = nomes(c), []
+    for l in c.execute("select * from agora where saiu is not null order by inicio"):
+        linha = fechada(c, dict(l, dados=json.loads(l["dados"])))
+        s = linha and dict(zip(CAMPOS.split(","), linha), id=None)
+        if s and not s["teste"] and s["minutos"] >= MIN_TELA and s["fim"] > de and s["inicio"] < ate:
+            r.append(dict(s, usuario=grafia.get(s["pessoa"], s["usuario"])))
+    return r
 
 
 def importar(c, caminho=JSONL):
@@ -209,7 +233,7 @@ def capas(c):
 
 def dia(c, data):
     de, ate = meia_noite(data), meia_noite(data + dt.timedelta(days=1))
-    s = buscar(c, de, ate)
+    s = sorted(buscar(c, de, ate) + saindo(c, de, ate), key=lambda x: x["inicio"])
     k = capas(c)
     minutos = sum((min(x["fim"], ate) - max(x["inicio"], de)) / 60 for x in s)
     maximo, quando = pico([dict(x, inicio=max(x["inicio"], de), fim=min(x["fim"], ate)) for x in s])
