@@ -480,6 +480,16 @@ class Completo(Base):
         coletor.atualizar_obras(self.c, lambda p: {"Items": []})
         self.assertEqual(len(dados.nunca_vistos(self.c)["obras"]), 3, "leitura vazia não apaga a cópia boa")
 
+    def test_filme_de_colecao_entra_com_capa(self):
+        """Sem pedir separado, o Jellyfin troca os filmes de uma coleção por uma linha só, a da coleção, e eles ficavam sem capa."""
+        solto, junto = ({"Id": f"{n:032x}", "Name": nome, "Type": "Movie", "ImageTags": {"Primary": "x"}} for n, nome in ((1, "Solto"), (2, "Da coleção")))
+        def pedir(p):
+            if p == "/Users":
+                return []
+            return {"Items": [solto, junto if "CollapseBoxSetItems=false" in p else {"Id": "c" * 32, "Name": "Coleção", "Type": "BoxSet"}]}
+        coletor.atualizar_obras(self.c, pedir)
+        self.assertEqual({n: bool(o["capa"]) for n, o in dados.capas(self.c).items()}, {"Solto": True, "Da coleção": True})
+
     def test_segunda_versao_do_filme_usa_leitura_com_conta(self):
         a, b, u = "a" * 32, "b" * 32, "c" * 32
         fonte = {"Id": b, "Container": "mkv", "Size": 5, "RunTimeTicks": 60 * 10**7, "MediaStreams": []}

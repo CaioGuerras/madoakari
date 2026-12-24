@@ -14,7 +14,8 @@ TETO_LISTA = 64 << 20      # bytes: a lista do que uma conta já viu passa fáci
 
 def obras(pedir, campos="DateCreated"):
     """Filmes e séries no formato da tabela `obras`, com o que alguém já abriu lá. Uns 15 s de leitura leve numa biblioteca grande."""
-    r = pedir(f"/Items?Recursive=true&IncludeItemTypes=Series,Movie&Fields={campos}&EnableImages=true")["Items"]
+    # sem o CollapseBoxSetItems, os filmes de uma coleção vêm trocados por ela e somem da biblioteca
+    r = pedir(f"/Items?Recursive=true&IncludeItemTypes=Series,Movie&CollapseBoxSetItems=false&Fields={campos}&EnableImages=true")["Items"]
     if not r:
         return []
     vistos = set()
