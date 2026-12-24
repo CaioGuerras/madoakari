@@ -55,7 +55,7 @@ function cartao(some) {
 /** o servidor numa linha: quanto trabalha por causa de quem está vendo */
 const faixa = (d) => {
   const c = d.carga, conv = d.gente.filter(g => g.conversao?.video).length, banda = d.gente.reduce((t, g) => t + (g.pausado ? 0 : g.banda || 0), 0);
-  return [h("b", null, "Servidor"), !c || c.ligado === false ? h("span", null, c ? `${c.programa || "Jellyfin"} fora do ar` : "sem leitura") : [...(c.ligado ? [h("span", null, `${C.nucleos(c.nucleos)} ${c.nucleos >= 2 ? "núcleos" : "núcleo"} em uso`)] : []),
+  return [h("b", null, "Servidor"), !c || c.ligado === false ? h("span", null, c ? `${c.programa || "Jellyfin"} fora do ar` : "sem leitura") : [...(c.ligado ? [h("span", null, `${C.uso(c.nucleos, c.total)} ${c.nucleos == null ? "o" : "do"} processador`)] : []),
     h("span", { class: conv ? "conv" : "" }, conv ? C.plural(conv, "vídeo em conversão", "vídeos em conversão") : "nenhum vídeo em conversão"), h("span", null, banda ? `${C.mb(banda)} saindo, estimado` : "nada saindo")]];
 };
 

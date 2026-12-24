@@ -254,7 +254,7 @@ class Pedido(BaseHTTPRequestHandler):
             elif rota == "numeros":
                 r = dados.numeros(c, inteiro(q, "dias", 30, 0, 3660), agora)
             elif rota == "servidor":
-                r = {"agora": agora, "programa": conf.SERVIDOR, "dividida": conf.DIVIDIDA, "serie": carga.serie(c, agora), **carga.motivos(c, agora)}
+                r = {"agora": agora, "programa": conf.SERVIDOR, "dividida": conf.DIVIDIDA, "total": carga.TOTAL, "serie": carga.serie(c, agora), **carga.motivos(c, agora)}
             elif rota == "moradores":
                 r = {"nomes": dados.moradores(c)}
             elif rota == "avisos":

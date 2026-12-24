@@ -187,7 +187,13 @@ export const relogio = (s) => { s = Math.max(0, Math.floor(s)); const p = (x) =>
 const casas = (x, q) => x.toLocaleString("pt-BR", { maximumFractionDigits: q });
 export const mb = (b) => b == null ? null : b >= 1e6 ? `${casas(b / 1e6, b < 1e7 ? 1 : 0)} Mb/s` : `${Math.round(b / 1000)} kb/s`;
 export const gb = (b) => b == null ? null : b >= 1e9 ? `${casas(b / 1e9, 1)} GB` : `${Math.round(b / 1e6)} MB`;
-export const nucleos = (x) => x == null ? "medindo" : x > 0 && x < 0.1 ? "menos de 0,1" : casas(x, 1);
+/** parte do processador da máquina, em %. fino = com uma casa, para o gráfico, onde a diferença pequena importa.
+    Servidor ligado nunca é zero: "menos de" evita o número pulando entre 0% e 1% */
+export const uso = (nucleos, total, fino) => {
+  if (nucleos == null || !total) return "medindo";
+  const p = 100 * nucleos / total, minimo = fino ? 0.1 : 1;
+  return p < minimo ? `menos de ${casas(minimo, 1)}%` : `${casas(p, fino && p < 10 ? 1 : 0)}%`;
+};
 export const pct = (s) => s.pct == null ? "" : `${s.aprox ? "≈ " : ""}${s.pct}%`;
 
 // Episódios seguidos da mesma obra viram uma linha só (5 episódios de uma vez viram "T1 E3 a E7"), na ordem recebida.

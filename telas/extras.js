@@ -8,11 +8,11 @@ const fatos = (l) => h("dl.fatos.linha", null, l.map(([k, v, x]) => h("div", nul
 const agoraServidor = (d) => {
   const c = d.carga, tocando = d.gente.filter(g => !g.pausado), banda = tocando.reduce((t, g) => t + (g.banda || 0), 0), sem = tocando.filter(g => !g.banda).length;
   if (!c) return h("p.soma", null, "Ainda sem leitura do servidor.");
-  const nome = c.programa || "Jellyfin";
+  const nome = c.programa || "Jellyfin", grande = (n) => C.uso(n, c.total).replace("menos de", "<");      // em letra grande, "menos de 1%" parte em duas linhas
   const saindo = ["Banda", C.mb(banda) || "0", `estimada, para ${C.plural(tocando.length, "tela", "telas")}${sem ? `; ${sem} sem dado` : ""}`];
   if (c.ligado === false) return h("p.aviso", null, `O ${nome} está fora do ar.`);
   if (!c.ligado) return [fatos([saindo]), h("p.nota", null, `Processador e memória ficam sem medida: o ${nome} não aparece nesta máquina.`)];
-  return [fatos([["Processador", C.nucleos(c.nucleos), `núcleos em uso pelo ${nome} e suas conversões`], ["Conversão", C.nucleos(c.nucleosConversao), `núcleos, em ${C.plural(c.processos || 0, "processo", "processos")}`],
+  return [fatos([["Processador", grande(c.nucleos), `usado pelo ${nome} e suas conversões`], ["Conversão", c.processos ? grande(c.nucleosConversao) : "0%", `do processador, em ${C.plural(c.processos || 0, "processo", "processos")}`],
     ["Memória", C.gb(c.memoria) || "não informada", `do ${nome} e das conversões`], saindo]),
     c.maquina != null && h("p.nota", null, `A máquina inteira${d.dividida ? ", dividida com outros clientes," : ""} está em ${c.maquina}% da capacidade.`)];
 };
@@ -28,12 +28,12 @@ export async function servidor(q, aoSair) {
   const d = await C.api("servidor"), s = d.serie, lidos = s.filter(p => p.nucleos != null).length, minutos = s.filter(p => p.banda != null).length;
   const vivo = h("div"), topo = maior(s, p => p.nucleos), banda = maior(s, p => p.banda);
   await new Promise((ok, falha) => aoSair(C.aoVivo((a) => { vivo.replaceChildren(...[agoraServidor(a)].flat().filter(Boolean)); ok(); }, falha)));
-  const vezes = d.motivos[0]?.vezes || 1;
+  const vezes = d.motivos[0]?.vezes || 1, pc = (n) => C.uso(n, d.total, true);
   return [cab("Servidor"), vivo,
     (lidos > 0 || !minutos) && h("section", null, h("h3", null, "Processador nas últimas 24 horas"), lidos < 2 ? h("p.soma", null, "As leituras começaram agora. O gráfico aparece em alguns minutos.") : [
       h("p.legenda", null, h("i.conversao"), "Conversão", h("i.resto"), `Resto do ${d.programa}`),
-      perfil(s, [[p => p.nucleos == null ? null : p.nucleos - (p.conversao || 0), "resto"], [p => p.conversao || 0, "conversao"]], topo || 1, `Núcleos em uso nas últimas 24 horas. Maior valor: ${C.nucleos(topo)}.`,
-        p => `${C.nucleos(p.nucleos)} núcleos, ${C.nucleos(p.conversao || 0)} em conversão, ${C.plural(p.gente || 0, "tela", "telas")}`, `${C.nucleos(topo)} núcleos`)]),
+      perfil(s, [[p => p.nucleos == null ? null : p.nucleos - (p.conversao || 0), "resto"], [p => p.conversao || 0, "conversao"]], topo || 1, `Uso do processador nas últimas 24 horas. Maior valor: ${pc(topo)}.`,
+        p => `${pc(p.nucleos)} do processador, ${p.conversao ? pc(p.conversao) : "0%"} em conversão, ${C.plural(p.gente || 0, "tela", "telas")}`, pc(topo))]),
     minutos > 1 && h("section", null, h("h3", null, "Banda estimada nas últimas 24 horas"), banda
       ? perfil(s, [[p => p.banda, "resto"]], banda, `Banda estimada nas últimas 24 horas. Maior valor: ${C.mb(banda)}.`, p => `${C.mb(p.banda || 0)}, ${C.plural(p.gente || 0, "tela", "telas")}`, C.mb(banda))
       : h("p.soma", null, "Ninguém assistiu desde que as leituras começaram.")),

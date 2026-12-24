@@ -25,7 +25,7 @@ from playwright.sync_api import sync_playwright
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
 SAIDA = RAIZ / "docs" / "imagens"
 PC, CEL = {"width": 1280, "height": 800}, {"width": 390, "height": 844}
-TELAS = {"agora": 800, "hoje": 800, "historico": 800, "numeros": 800, "mapa": 768, "servidor": 700, "ajustes": 676}       # altura do recorte
+TELAS = {"agora": 800, "hoje": 800, "historico": 800, "numeros": 800, "mapa": 768, "servidor": 670, "ajustes": 676}       # altura do recorte
 NO_CELULAR = ("agora", "historico", "mapa")
 FUSOS = ("America/Sao_Paulo", "America/New_York", "America/Los_Angeles", "Pacific/Honolulu", "Pacific/Midway", "Pacific/Auckland", "Pacific/Noumea",
          "Australia/Brisbane", "Asia/Tokyo", "Asia/Singapore", "Asia/Bangkok", "Asia/Dhaka", "Asia/Karachi", "Asia/Dubai", "Europe/Moscow",

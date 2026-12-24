@@ -59,7 +59,7 @@ def carga_de_mentira(mundo, sessoes):
         conv = sum("TranscodingInfo" in s and not s["TranscodingInfo"]["IsVideoDirect"] for s in sessoes())
         onda = .12 * ((time.time() / 7) % 2 - 1)
         return {"programa": "Jellyfin", "ligado": int(time.time()) - 9 * mundo.DIA, "nucleos": round(.5 + 1.3 * conv + onda, 2),
-                "nucleosConversao": round(1.3 * conv + onda / 2, 2) if conv else 0, "memoria": int(2.6 * 2**30), "processos": conv, "maquina": 21 + 9 * conv}
+                "nucleosConversao": round(1.3 * conv + onda / 2, 2) if conv else 0, "total": 16, "memoria": int(2.6 * 2**30), "processos": conv, "maquina": 21 + 9 * conv}
     return ler
 
 
@@ -78,7 +78,7 @@ def preparar(pasta, porta=8302, fuso="America/Sao_Paulo"):
     import plex
     import servidor
     fontes.lugar = lambda ip: mundo.DE_QUEM.get(ip, (None, None))      # os endereços são os reservados para exemplo: nenhuma base os conhece
-    carga.Carga.ler = carga_de_mentira(mundo, jf.sessoes)
+    carga.Carga.ler, carga.TOTAL = carga_de_mentira(mundo, jf.sessoes), 16
     conf.AVISA, avisos.telegram = True, lambda texto: None      # mostra a tela dos avisos, mas nenhum sai daqui
     c, agora = dados.abrir(), int(time.time())
     mundo.semear(c, dados, agora)

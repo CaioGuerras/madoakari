@@ -1,6 +1,6 @@
 """Quanto o servidor de mídia (Jellyfin, ou Plex sem ele) e as conversões pesam no servidor, lido do /proc.
 
-O número é em núcleos usados, e a carga da máquina inteira vem à parte. Com `maquina_dividida` na configuração, só conta processo desta
+A medida é em núcleos usados e vai com o total da máquina: a tela mostra em %. A carga da máquina inteira vem à parte. Com `maquina_dividida` na configuração, só conta processo desta
 conta: é a máquina alugada junto com outros clientes, onde o ffmpeg do vizinho também aparece na lista."""
 import json
 import os
@@ -10,6 +10,7 @@ import conf
 import dados
 
 HZ, PAGINA = os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE")
+TOTAL = os.cpu_count() or 1        # núcleos da máquina: o 100% da tela
 NOMES = {"Jellyfin": ("jellyfin", "ffmpeg"), "Plex": ("Plex Media Serv", "Plex Transcoder")}      # o /proc corta em 15 letras
 
 
@@ -51,8 +52,8 @@ class Carga:
         # o servidor pode estar em outra máquina ou contêiner: não achar o processo é falta de medida. Só é queda quando ele roda nesta conta
         r = {"programa": self.programa, "ligado": True if jf else False if self.programa == "Jellyfin" and conf.DIVIDIDA else None,
              "nucleos": nucleos([jf] + ff) if jf else None, "nucleosConversao": nucleos(ff) if jf else None,
-             "memoria": sum(ps[k][4] for k in [jf] + ff) if jf else None, "processos": len(ff),
-             "maquina": round(100 * os.getloadavg()[0] / os.cpu_count())}
+             "total": TOTAL, "memoria": sum(ps[k][4] for k in [jf] + ff) if jf else None, "processos": len(ff),
+             "maquina": round(100 * os.getloadavg()[0] / TOTAL)}
         self.antes, self.quando = {k: ps[k][3] for k in ([jf] + ff if jf else [])}, t
         return r
 

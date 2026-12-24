@@ -507,6 +507,7 @@ class Carga(Base):
         r = m.ler(lambda: 110)
         self.assertEqual((r["ligado"], r["processos"], r["nucleosConversao"]), (True, 1, 4.0))
         self.assertIn(r["nucleos"], (1.0, 5.0))
+        self.assertEqual(r["total"], os.cpu_count(), "sem o total a tela não tem como mostrar em %")
 
     def test_jellyfin_parado(self):
         os.makedirs(f"{self.t.name}/vazio")
