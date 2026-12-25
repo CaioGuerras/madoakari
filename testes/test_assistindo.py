@@ -1103,6 +1103,19 @@ class Servidor(Api):
             with self.assertRaises(SystemExit):
                 servidor.criar(0, self.db, **k)
 
+    def test_rajada_no_socket_nao_e_recusada(self):
+        """A página pede umas 11 coisas de uma vez; com a fila padrão (5) o socket Unix recusava o resto (502, 25/12)."""
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        cam = pasta.name + "/s"
+        srv = servidor.criar(0, self.db, sock=cam)      # escuta, mas ainda não atende: é a fila que segura todo mundo
+        self.addCleanup(srv.server_close)
+        for i in range(40):
+            c = socket.socket(socket.AF_UNIX)
+            self.addCleanup(c.close)
+            c.setblocking(False)
+            self.assertEqual(c.connect_ex(cam), 0, f"conexão {i + 1} recusada")
+
     def test_o_que_abre_sem_login_nao_tem_dado(self):
         for p in servidor.ABERTOS:
             codigo, corpo = self.pedir(p)

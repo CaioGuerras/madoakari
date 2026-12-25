@@ -329,6 +329,7 @@ class Pedido(BaseHTTPRequestHandler):
 class NoSocket(ThreadingHTTPServer):
     """O mesmo servidor num socket Unix. A pasta 0700 é o que barra os outros usuários da máquina."""
     address_family = socket.AF_UNIX
+    request_queue_size = 64     # a página pede umas 11 coisas juntas; no socket Unix, o que passa da fila (padrão 5) é recusado: 502
 
     def server_bind(self):
         os.makedirs(os.path.dirname(self.server_address), mode=0o700, exist_ok=True)
